@@ -45,7 +45,7 @@ const stub = `(() => {
       onAuthStateChange(listener){authChanged=listener}},
     from,
     async rpc(name,args){
-      if(name==='discussion_feed_v1')return {data:{items:[],next:null}};
+      if(name==='account_discussion_feed_v1')return {data:{items:[],next:null}};
       if(name==='member_connection_state_v1')return {data:'incoming'};
       if(name==='dm_block_exists')return {data:false};
       fixture.rpc.push({name,args});

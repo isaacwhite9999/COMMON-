@@ -56,7 +56,7 @@ try {
             if(row)row.deleted_at='2024-01-01T00:00:02Z';
             return {data:Boolean(row)};
           }
-          if(name==='discussion_feed_v1')return {data:{items:posted&&args.scope_id===circle?[posted]:[],next:null}};
+          if(name==='account_discussion_feed_v1')return {data:{items:posted&&args.scope_id===circle?[posted]:[],next:null}};
           if(name!=='publish_research_draft_v1')throw Error('Unexpected RPC '+name);
           window.journey.calls.push(args);
           if(window.journey.reject)return {error:{message:'Current private circle membership required'}};

@@ -68,7 +68,7 @@ const sdk = `
     from,
     async rpc(name){
       if(name==='proposal_tally')return {data:tables.proposal_votes.map(vote=>({choice:vote.choice,tally:1}))};
-      if(name==='discussion_feed_v1')return {data:{items:[],next:null}};
+      if(name==='account_discussion_feed_v1')return {data:{items:[],next:null}};
       return {data:[]};
     }
   })};

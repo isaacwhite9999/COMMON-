@@ -42,7 +42,7 @@ const stub = `
         return {data:args.audience,error:null};
       }
       if(name==='available_message_recipients_v1')return {data:accepted?[peer]:[],error:null};
-      if(name==='discussion_feed_v1')return {data:{items:[],next:null},error:null};
+      if(name==='account_discussion_feed_v1')return {data:{items:[],next:null},error:null};
       return {data:null,error:new Error('Unexpected RPC '+name)};
     }
   })};
