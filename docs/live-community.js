@@ -13,7 +13,7 @@ const icons={
  home:'⌂',groups:'◎',chat:'◉',ownership:'◇',invest:'↗',studio:'⌇',agent:'◇',money:'\u0024',learn:'?',profile:'◍',add:'＋',safety:'⚑',notifications:'◈'
 };
 let blockedMembers=[],deviceBookmarks=[],memberDetail=null,profileSection='identity',memberDirectory=[],mobileMore=false;let agentOutput=null,agentInput='',agentMode='review',agentSending=false,agentDeskTab='analysis',agentDesk=CommonAgentDesk.initial(),agentDeskOwner=null,agentLastRequest=null;let client=null,session=null,profile=null,groups=[],memberships=[],proposals=[],projects=[],watches=[],people={},messages=[],dm=[],selectedGroup=null,selectedPeer=null,view='home',busy=false,search='',error='',info='',pendingInvite=null,memberPoll=[],pollSelection=null,lastAuthView='signin',recovering=false,moderationCases=[],moderationAppeals=[],accountRestrictions=[],googleProviderStatus='checking';
-const capitalDrafts=new Map();let capitalTab='overview';let ledgerRows=[],ledgerCircle=null,ledgerError='',ledgerLoading=false;let decisionDetail=null,pollRows=[],pollOwn=null,governanceMemo=null;let ledgerStatement=null;
+const capitalDrafts=new Map();let capitalTab='overview';let ledgerRows=[],ledgerCircle=null,ledgerError='',ledgerLoading=false;let decisionDetail=null,pollRows=[],pollOwn=null,governanceMemo=null,pollRule=null,circleCharters=null;let ledgerStatement=null;
 const state={directory:'mine',feed:'mine',groupTab:'posts',comments:null,composer:false,groupCreate:false,projectCreate:false,proposalCreate:false,inviteToken:null,showMembers:false};
 let researchReview=null,pollDraft=null,composerDraft=null;
 let messagePrivacy=null,messageRecipients=null;
@@ -392,7 +392,123 @@ if(ledgerError)return notice+statement+'<div class="empty">'+e(ledgerError)+'<bu
 const totals=L.balances(ledgerRows),options=Object.entries(L.accounts).map(([k,v])=>'<option value="'+k+'">'+e(v)+'</option>').join(''),entries=ledgerRows.slice().reverse().map(r=>'<details class="surface circle-project"><summary><span><strong>'+e(r.source_ref)+'</strong><small>'+e(r.record_date)+' · '+e(person(r.author_id))+'</small></span><strong>'+L.money(L.validate(r.lines))+'</strong></summary><dl class="circle-facts">'+r.lines.map(l=>'<dt>'+e(L.accounts[l.account]+' / '+l.side)+'</dt><dd>'+L.money(l.cents)+'</dd>').join('')+'</dl>'+(r.reverses_id?'<p class="muted small">Reversal entry</p>':own(g.id)&&!ledgerRows.some(x=>x.reverses_id===r.id)?button('reverse-external','Reverse entry','secondary','data-id="'+r.id+'"'):'')+'</details>').join('');
 return notice+statement+'<section class="surface circle-tools"><h3>Recorded account totals</h3><dl class="circle-facts">'+Object.entries(totals).map(([k,v])=>'<dt>'+e(L.accounts[k])+'</dt><dd>'+L.money(v)+'</dd>').join('')+'</dl><p class="muted small">Aggregate USD book totals, not current market value or funds available to spend.</p>'+button('refresh-ledger','Refresh')+' '+button('export-ledger','Export journal')+'</section>'+
 (own(g.id)?'<section class="surface circle-tools"><h3>Record a completed external event</h3><form data-form="external-entry" class="stack"><label><span class="form-label">Record date</span><input name="date" type="date" class="field" required></label><label><span class="form-label">Internal reference (not a bank reference)</span><input name="reference" class="field" minlength="3" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{2,79}" required></label><p class="muted small">Enter balanced debit and credit lines. Leave unused amounts blank.</p>'+Array.from({length:6},(_,i)=>'<div class="ledger-line"><label><span class="form-label">Account '+(i+1)+'</span><select class="field" name="account'+i+'">'+options+'</select></label><label><span class="form-label">Side</span><select class="field" name="side'+i+'"><option value="debit">Debit</option><option value="credit" '+(i===1?'selected':'')+'>Credit</option></select></label><label><span class="form-label">USD</span><input class="field" name="amount'+i+'" type="number" min=".01" max="10000000" step=".01"></label></div>').join('')+'<label class="row"><input type="checkbox" name="ack" required> Completed external activity only; not an instruction to move money.</label><button class="button primary">Record journal entry</button></form></section>':'')+'<div class="section-bar"><h3>Append-only journal</h3></div>'+(entries||'<div class="empty">No external records.</div>');}
-async function loadPoll(id){const p=proposals.find(x=>x.id===id),uid=session?.user?.id,cid=selectedGroup;if(!p||p.community_id!==cid||!joined(cid))throw Error('Circle membership required');const [counts,vote]=await Promise.all([call(client.rpc('proposal_tally',{pid:id})),call(client.from('proposal_votes').select('choice').eq('proposal_id',id).eq('user_id',uid).maybeSingle())]);if(session?.user?.id!==uid||selectedGroup!==cid)return;decisionDetail=id;pollRows=counts;pollOwn=vote?.choice||null;render();void loadGovernanceMemo(p);}
+async function loadPoll(id){
+ const p=proposals.find(x=>x.id===id),uid=session?.user?.id,cid=selectedGroup;
+ if(!p||p.community_id!==cid||!joined(cid))throw Error('Circle membership required');
+ const rules=call(client.rpc('circle_poll_rules_v1',{poll:id})).then(
+  data=>({proposal:id,value:data&&!Array.isArray(data)?data:null,error:false}),
+  ()=>({proposal:id,value:null,error:true})
+ );
+ const [counts,vote,rule]=await Promise.all([
+  call(client.rpc('proposal_tally',{pid:id})),
+  call(client.from('proposal_votes').select('choice').eq('proposal_id',id).eq('user_id',uid).maybeSingle()),
+  rules
+ ]);
+ if(session?.user?.id!==uid||selectedGroup!==cid)return;
+ decisionDetail=id;pollRows=counts;pollOwn=vote?.choice||null;pollRule=rule;
+ render();void loadGovernanceMemo(p);
+}
+function charterScopeActive(scope){
+ return session?.user?.id===scope.viewer&&selectedGroup===scope.circle&&joined(scope.circle)&&
+  view==='groups'&&state.groupTab==='decisions'&&groupById(scope.circle)?.visibility==='private';
+}
+function prepareCircleCharters(){
+ const scope={viewer:session.user.id,circle:selectedGroup,rows:[],input:{},loading:true,saving:false,error:''};
+ if(!charterScopeActive(scope)){circleCharters=null;return}
+ if(circleCharters&&charterScopeActive(circleCharters))return;
+ circleCharters=scope;
+ void loadCircleCharters(scope);
+}
+async function loadCircleCharters(scope,{older=false}={}){
+ const cursor=older?scope.rows.at(-1)?.version:null;
+ try{
+  let query=client.from('circle_charter_versions')
+   .select('version,charter_text,quorum_percent,support_percent,created_at')
+   .eq('community_id',scope.circle).order('version',{ascending:false}).limit(11);
+  if(cursor)query=query.lt('version',cursor);
+  const rows=await call(query);
+  scope.rows=rows.slice(0,10);
+  scope.hasOlder=rows.length>10;
+  scope.older=older;
+ }catch{
+  scope.error='Charter versions could not be loaded.';
+  scope.failed=true;
+ }finally{
+  scope.loading=false;
+  if(circleCharters===scope&&charterScopeActive(scope))render();
+ }
+}
+function charterSection(circle){
+ if(circle.visibility!=='private')return '';
+ const scope=circleCharters;
+ const wrap=content=>'<section class="surface circle-tools" aria-label="Circle charter versions">'+
+  '<h3>Circle charter</h3><p class="muted small">These rules govern nonbinding opinion polls. New polls use the current version.</p>'+content+'</section>';
+ if(!scope||scope.loading)return wrap('<p role="status">Loading charter versions…</p>');
+ const feedback=scope.error?'<p role="alert">'+e(scope.error)+'</p>':'';
+ if(scope.failed)return wrap(feedback+button('charter-latest','Retry charter versions'));
+ const history=scope.rows.map((row,index)=>'<details class="circle-project" '+(!scope.older&&index===0?'open':'')+'>'+
+  '<summary>Version '+e(row.version)+(!scope.older&&index===0?' · current':'')+' · '+e(new Date(row.created_at).toLocaleDateString())+'</summary>'+
+  '<p class="post-body">'+e(row.charter_text)+'</p><p>Quorum '+e(row.quorum_percent)+'% · Support threshold '+e(row.support_percent)+'%</p></details>'
+ ).join('')||'<p>No charter recorded. Opinion polls currently use the ordinary circle membership rules.</p>';
+ const owner=memberships.some(m=>m.community_id===circle.id&&m.role==='owner');
+ const newest=scope.rows[0];
+ const form=owner&&!scope.older?'<details '+(scope.error?'open':'')+'><summary>'+ (newest?'Publish a new version':'Publish first charter')+'</summary>'+
+  '<form data-form="circle-charter" class="stack"><label><span class="form-label">Charter text</span>'+
+  '<textarea class="field" name="charter" required minlength="30" maxlength="5000">'+e(scope.input.charter??newest?.charter_text??'')+
+  '</textarea></label><label><span class="form-label">Participation quorum (%)</span>'+
+  '<input class="field" type="number" name="quorum" min="1" max="100" required value="'+e(scope.input.quorum??newest?.quorum_percent??60)+'"></label>'+
+  '<label><span class="form-label">Support threshold (% of support and oppose votes)</span>'+
+  '<input class="field" type="number" name="support" min="51" max="100" required value="'+e(scope.input.support??newest?.support_percent??75)+'"></label>'+
+  '<button type="submit" class="button primary" '+(scope.saving?'disabled':'')+'>Publish charter version</button></form></details>':'';
+ return wrap(feedback+history+(scope.older?button('charter-latest','Latest versions'):'')+
+  (scope.hasOlder?button('charter-older','Older versions'):'')+form);
+}
+function pollRulesSection(proposal,open){
+ const rule=pollRule?.proposal===proposal.id?pollRule:null;
+ if(rule?.error)return '<p role="status">Charter rules are temporarily unavailable.</p>';
+ if(!rule?.value)return '';
+ const snapshot=rule.value;
+ try{
+  const result=CommonGovernance.evaluate(snapshot,pollRows);
+  const verdict=result.quorumMet&&result.thresholdMet;
+  return '<section class="capital-disclosure" aria-label="Nonbinding charter calculation">'+
+   '<h4>Charter v'+e(snapshot.version)+' · Voting rules</h4><p>Eligibility captured '+e(new Date(snapshot.captured_at).toLocaleString())+'. '+
+   e(snapshot.eligible_count)+' eligible members at publication.</p>'+
+   '<p>Quorum: '+result.participants+' participated · '+result.requiredParticipation+' required ('+e(snapshot.quorum_percent)+'%).</p>'+
+   '<p>Support: '+result.support+' of '+result.decisive+' decisive votes · '+result.requiredSupport+' required ('+e(snapshot.support_percent)+'%).</p>'+
+   '<p><strong>'+(open?'Current calculation: ':'Final poll calculation: ')+(verdict?'Both thresholds met':'Thresholds not met')+'.</strong> '+
+   'Abstentions count toward participation only. This outcome carries no authority to transact.</p>'+
+   (snapshot.viewer_eligible?'':'<p>Your membership was not in the original roster for this poll.</p>')+'</section>';
+ }catch{
+  return '<p role="status">The charter calculation is unavailable for this tally.</p>';
+ }
+}
+async function submitCircleCharter(formData){
+ const scope=circleCharters;
+ if(!scope||!charterScopeActive(scope)||scope.loading||scope.older)return;
+ scope.input=Object.fromEntries(formData);
+ scope.saving=true;
+ scope.error='';
+ const form=document.querySelector('[data-form="circle-charter"]');
+ for(const control of form.elements)control.disabled=true;
+ try{
+  await call(client.rpc('publish_circle_charter_v1',{
+   circle:scope.circle,expected_version:scope.rows[0]?.version||0,
+   charter:String(formData.get('charter')||'').trim(),
+   quorum:Number(formData.get('quorum')),support:Number(formData.get('support'))
+  }));
+  scope.input={};
+  await loadCircleCharters(scope);
+ }catch(err){
+  if(err?.code==='40001'){
+   await loadCircleCharters(scope);
+   scope.error='A newer charter was published. Review its rules before submitting your version.';
+  }else scope.error='Could not publish the charter. Check the fields and current circle permissions.';
+ }finally{
+  scope.saving=false;
+  if(circleCharters===scope&&charterScopeActive(scope))render();
+ }
+}
 const governanceFields=[
  ['thesis','Investment thesis',30,3000],
  ['diligence','Due diligence and sources',30,5000],
@@ -503,9 +619,10 @@ async function submitGovernance(formData,type){
   if(governanceMemo===current&&sameGovernanceScope(current))render();
  }
 }
-function decisionPage(g){const p=proposals.find(x=>x.id===decisionDetail&&x.community_id===g.id);if(!p)return '<div class="space"><h3>Community decisions</h3>'+button('new-proposal','Start poll','primary')+'</div><p class="muted small">Research and community opinions only; not legal authority to invest or move money.</p>'+(proposals.filter(x=>x.community_id===g.id).map(p=>'<article class="surface circle-tools"><div class="space"><h3>'+e(p.title)+'</h3><span class="pill">'+e(p.status)+'</span></div><p class="post-body">'+e(p.rationale)+'</p>'+button('poll-detail','View decision','secondary','data-id="'+p.id+'"')+'</article>').join('')||'<div class="empty">No community proposals yet.</div>');
+function decisionPage(g){const p=proposals.find(x=>x.id===decisionDetail&&x.community_id===g.id);if(!p)return '<div class="space"><h3>Community decisions</h3>'+button('new-proposal','Start poll','primary')+'</div><p class="muted small">Research and community opinions only; not legal authority to invest or move money.</p>'+(proposals.filter(x=>x.community_id===g.id).map(p=>'<article class="surface circle-tools"><div class="space"><h3>'+e(p.title)+'</h3><span class="pill">'+e(p.status)+'</span></div><p class="post-body">'+e(p.rationale)+'</p>'+button('poll-detail','View decision','secondary','data-id="'+p.id+'"')+'</article>').join('')||'<div class="empty">No community proposals yet.</div>')+charterSection(g);
 const total=pollRows.reduce((n,x)=>n+Number(x.tally),0),open=p.status==='open'&&(!p.closes_at||new Date(p.closes_at)>new Date());
-return button('poll-list','All decisions')+'<section class="surface circle-tools"><div class="space"><h3>'+e(p.title)+'</h3><span class="pill">'+(open?'Open':'Closed')+'</span></div><p class="muted small">'+e(p.closes_at?'Closes '+new Date(p.closes_at).toLocaleString():'No closing date set')+'</p><p class="post-body">'+e(p.rationale)+'</p><div class="capital-disclosure"><strong>NONBINDING MEMBER OPINION</strong><p>No money movement or securities transaction is authorized.</p></div>'+['support','oppose','abstain'].map(k=>{const n=Number(pollRows.find(x=>x.choice===k)?.tally||0);return '<div class="poll-result"><div class="space"><strong>'+titleCase(k)+'</strong><span>'+n+' / '+total+'</span></div><div class="capital-bar"><span style="width:'+(total?100*n/total:0)+'%;background:#47775a"></span></div></div>'}).join('')+'<p class="muted small">Your vote: '+e(pollOwn||'Not yet voted')+'</p>'+(open?'<div class="row">'+['support','oppose','abstain'].map(k=>button('poll-vote',titleCase(k),k===pollOwn?'primary':'secondary','data-id="'+p.id+'" data-choice="'+k+'"')).join('')+'</div>':'')+'</section>'+governanceMemoSection(g,p);}
+const canVote=open&&!(pollRule?.proposal===p.id&&pollRule.value?.viewer_eligible===false);
+return button('poll-list','All decisions')+'<section class="surface circle-tools"><div class="space"><h3>'+e(p.title)+'</h3><span class="pill">'+(open?'Open':'Closed')+'</span></div><p class="muted small">'+e(p.closes_at?'Closes '+new Date(p.closes_at).toLocaleString():'No closing date set')+'</p><p class="post-body">'+e(p.rationale)+'</p><div class="capital-disclosure"><strong>NONBINDING MEMBER OPINION</strong><p>No money movement or securities transaction is authorized.</p></div>'+['support','oppose','abstain'].map(k=>{const n=Number(pollRows.find(x=>x.choice===k)?.tally||0);return '<div class="poll-result"><div class="space"><strong>'+titleCase(k)+'</strong><span>'+n+' / '+total+'</span></div><div class="capital-bar"><span style="width:'+(total?100*n/total:0)+'%;background:#47775a"></span></div></div>'}).join('')+'<p class="muted small">Your vote: '+e(pollOwn||'Not yet voted')+'</p>'+(canVote?'<div class="row">'+['support','oppose','abstain'].map(k=>button('poll-vote',titleCase(k),k===pollOwn?'primary':'secondary','data-id="'+p.id+'" data-choice="'+k+'"')).join('')+'</div>':'')+'</section>'+pollRulesSection(p,open)+governanceMemoSection(g,p);}
 function groupBody(g){
  if(state.groupTab==='capital')return capitalDesk(g);
  if(state.groupTab==='research')return '<div class="section-bar"><h3>Shared research library</h3>'+button('new-project','Create research project','primary')+'</div><p class="muted small circle-note">Member-authored research, not independently verified investment recommendations.</p>'+ (projects.filter(p=>p.community_id===g.id).map(p=>'<details class="surface circle-project"><summary><span><strong>'+e(p.title)+'</strong><small>'+e(p.stage)+' · '+e(person(p.author_id))+'</small></span><span class="pill">'+e(p.category)+'</span></summary><p class="post-body">'+e(p.thesis)+'</p><small class="muted">Created '+e(new Date(p.created_at).toLocaleDateString())+'</small></details>').join('')||'<div class="empty">No research projects have been published to this circle.</div>')+'<div class="surface circle-tools"><h3>Research tools</h3><p class="muted small">Run a model privately before sharing your assumptions and evidence.</p><a class="button" href="../workspace/#research">Open research workspace</a> <a class="button secondary" href="../terminal/">Market intelligence</a></div>';
@@ -1060,6 +1177,7 @@ function render(){
  if(!session?.user){resetDiscussionFeed();auth();return}
  prepareFollowViews();
  prepareDiscussionFeed();
+ prepareCircleCharters();
  prepareNotifications();
  prepareMessagePrivacy();
  prepareMessageRecipients();
@@ -1101,7 +1219,7 @@ async function init(){
   if(session?.user?.id!==next?.user?.id){
    researchReview=pollDraft=composerDraft=null;view=location.hash==='#notifications'?'notifications':privacyRequested()?'profile':'home';error=info='';
    messagePrivacy=messageRecipients=null;notificationView=null;notificationSection='all';
-   profile=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;decisionDetail=null;pollRows=[];pollOwn=null;governanceMemo=null;
+   profile=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;decisionDetail=null;pollRows=[];pollOwn=null;governanceMemo=null;pollRule=null;circleCharters=null;
    capitalDrafts.clear();capitalTab='overview';blockedMembers=[];deviceBookmarks=[];memberDetail=null;memberDirectory=[];
    profileSection=privacyRequested()?'privacy':'identity';connectionSection='incoming';state.feed='mine';followProfile=followList=null;mobileMore=false;agentOutput=null;agentInput='';agentMode='review';agentDeskTab='analysis';
    agentDesk=CommonAgentDesk.initial();agentDeskOwner=null;agentLastRequest=null;
@@ -1414,6 +1532,14 @@ async function dispatch(action,element){
  if(action==='new-project'){state.projectCreate=true;render();return}
  if(action==='remove-watch'){await call(client.from('watchlist_items').delete().eq('symbol',element.dataset.symbol).eq('user_id',session.user.id));await refresh();return}
  if(action==='poll-detail'){await loadPoll(id);return}
+ if(action==='charter-older'||action==='charter-latest'){
+  const scope=circleCharters;
+  if(scope&&charterScopeActive(scope)){
+   scope.input={};scope.failed=false;scope.error='';scope.loading=true;render();
+   await loadCircleCharters(scope,{older:action==='charter-older'});
+  }
+  return;
+ }
  if(action==='governance-retry'){
   const proposal=proposals.find(p=>p.id===decisionDetail&&p.community_id===selectedGroup);
   if(proposal)await loadGovernanceMemo(proposal);
@@ -1544,6 +1670,7 @@ async function dispatch(action,element){
 }
 async function submitted(form){
  const f=new FormData(form),type=form.getAttribute('data-form'),uid=session.user.id;
+ if(type==='circle-charter'){await submitCircleCharter(f);return}
  if(type==='governance-memo'||type==='governance-review'){await submitGovernance(f,type);return}
  if(type==='external-statement'){
   const context=externalStatementContext(),period={startDate:f.get('start'),endDate:f.get('end')};

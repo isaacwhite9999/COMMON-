@@ -79,6 +79,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_discussion_drafts_smoke.sql
       - name: Verify private circle governance and independent reviews
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_circle_governance_smoke.sql
+      - name: Verify circle charter versions and voting snapshots
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_circle_governance_rules_smoke.sql
       - name: Validate external recordkeeping schema draft in disposable database
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/schema-drafts/external-journal.sql

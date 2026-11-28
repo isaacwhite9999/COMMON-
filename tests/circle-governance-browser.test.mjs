@@ -25,7 +25,9 @@ const sdk = `
     proposals:[{id:ids.proposal,author_id:ids.author,community_id:ids.circle,
       title:'Comparative accounting review',rationale:'Review line items and supporting filings.',
       status:'open',created_at:'2024-01-01T00:00:00Z'}],
-    circle_governance_memos:[],circle_governance_reviews:[],proposal_votes:[]
+    circle_governance_memos:[],circle_governance_reviews:[],proposal_votes:[],
+    circle_charter_versions:[{community_id:ids.circle,version:1,charter_text:'Initial charter for nonbinding accounting research.',
+      quorum_percent:60,support_percent:67,created_at:'2024-01-01T00:00:00Z'}]
   };
   let session = {user:{id:ids.author}}, authChanged;
   const fixture = window.governanceFixture = {failMemo:true,writes:[],switchTo(key){
@@ -66,9 +68,20 @@ const sdk = `
   window.supabase={createClient:()=>({
     auth:{getSession:async()=>({data:{session}}),onAuthStateChange(fn){authChanged=fn}},
     from,
-    async rpc(name){
+    async rpc(name,args){
       if(name==='proposal_tally')return {data:tables.proposal_votes.map(vote=>({choice:vote.choice,tally:1}))};
       if(name==='account_discussion_feed_v1')return {data:{items:[],next:null}};
+      if(name==='circle_poll_rules_v1')return {data:{
+        version:1,eligible_count:2,quorum_percent:60,support_percent:67,
+        captured_at:'2024-01-01T00:00:00Z',viewer_eligible:session.user.id!==ids.member
+      }};
+      if(name==='publish_circle_charter_v1'){
+        const version=args.expected_version+1;
+        tables.circle_charter_versions.unshift({community_id:args.circle,version,charter_text:args.charter,
+          quorum_percent:args.quorum,support_percent:args.support,created_at:'2024-01-01T00:00:00Z'});
+        return {data:version};
+      }
+      if(name==='discussion_feed_v1')return {data:{items:[],next:null}};
       return {data:[]};
     }
   })};
@@ -88,17 +101,23 @@ try {
   });
   await page.goto(new URL('live/',base).href);
   const memo=page.getByRole('region',{name:'Investment memo and review'});
-  async function openDecision(role) {
+  async function openDecisions(role) {
     await page.waitForFunction(label=>document.querySelector('.nav-person strong')?.textContent===label,'Fixture '+role);
     await page.locator('.mobile-nav').getByRole('button',{name:/Research Desks/}).click();
     await page.getByRole('heading',{name:'Private Memo Circle'}).waitFor();
     await page.getByRole('button',{name:'Open',exact:true}).click();
     await page.getByRole('button',{name:'Decisions',exact:true}).click();
+  }
+  async function viewDecision() {
     await page.getByRole('button',{name:'View decision'}).click();
     await memo.getByRole('heading',{name:'Investment memo',exact:true}).waitFor();
   }
 
-  await openDecision('author');
+  await openDecisions('author');
+  const charter=page.getByRole('region',{name:'Circle charter versions'});
+  await charter.getByText(/Version 1 · current/).waitFor();
+  assert.equal(await charter.getByText('Publish a new version').count(),0);
+  await viewDecision();
   await memo.getByLabel('Investment thesis').fill('Compare cash-flow classifications across the reporting periods.');
   await memo.getByLabel('Due diligence and sources').fill('Review annual SEC filings and accompanying disclosure notes.');
   await memo.getByLabel('Risks and unresolved questions').fill('Presentation and timing may differ across issuers.');
@@ -113,7 +132,18 @@ try {
   assert.equal(await page.evaluate(()=>governanceFixture.writes.length),1);
 
   await page.evaluate(()=>governanceFixture.switchTo('reviewer'));
-  await openDecision('reviewer');
+  await openDecisions('reviewer');
+  await charter.getByText('Publish a new version').click();
+  await charter.getByLabel('Charter text').fill('Updated charter for all future nonbinding research polls.');
+  await charter.getByLabel('Participation quorum (%)',{exact:true}).fill('80');
+  await charter.getByLabel(/Support threshold \(% of/).fill('90');
+  await charter.getByRole('button',{name:'Publish charter version'}).click();
+  await charter.getByText(/Version 2 · current/).waitFor();
+  await charter.getByText(/Version 1 ·/).waitFor();
+  await viewDecision();
+  const rules=page.getByRole('region',{name:'Nonbinding charter calculation'});
+  await rules.getByRole('heading',{name:'Charter v1 · Voting rules'}).waitFor();
+  await rules.getByText(/2 eligible members at publication/).waitFor();
   await memo.getByLabel('Review outcome').selectOption('changes_requested');
   await memo.getByLabel('Review reasoning').fill('Explain any accounting policy changes affecting comparability.');
   await memo.getByLabel(/I did not author/).check();
@@ -124,15 +154,19 @@ try {
   await page.getByText('NONBINDING MEMBER OPINION').waitFor();
   await page.getByRole('button',{name:'Abstain',exact:true}).click();
   await page.getByText('Your vote: abstain').waitFor();
+  await rules.getByText(/1 participated · 2 required/).waitFor();
 
   await page.evaluate(()=>governanceFixture.switchTo('member'));
-  await openDecision('member');
+  await openDecisions('member');
+  await viewDecision();
+  await rules.getByText('Your membership was not in the original roster for this poll.').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Support',exact:true}).count(),0);
   await memo.getByText('Explain any accounting policy changes affecting comparability.',{exact:true}).waitFor();
   assert.equal(await memo.getByRole('button',{name:'Record independent review'}).count(),0);
   assert.equal(await page.evaluate(()=>governanceFixture.writes.length),2);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
-  console.log('PASS circle governance: memo, independent review, failure recovery and nonbinding poll');
+  console.log('PASS circle governance: charter versions, frozen eligibility, nonbinding thresholds and independent review');
 } finally {
   await browser.close();
 }
