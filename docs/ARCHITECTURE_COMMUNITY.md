@@ -119,3 +119,13 @@ Never model deposits as rows in a "wallet_balances" table with no backing bank r
 - Existing GitHub Pages showcase remains a local educational simulation.
 - No working shared accounts, no funded wallet, no broker or investment crowdfunding service.
 - Next required action: authorize a Supabase project so the schema can be applied and tested, followed by UI implementation and end-to-end review.
+
+## Direct-message delivery and unread state
+
+Direct conversations use a server-assigned order and a bounded seek API. PostgreSQL serializes sends for the same unordered member pair before assigning the order. Concurrent sends for different pairs can proceed independently. An internal batch that sends to several pairs should acquire them in a stable order or retry the transaction on a deadlock.
+
+The open conversation checks for updates every four seconds while the tab is visible. It sends only the current peer, an opaque cursor and up to 200 cached message IDs. The database returns new messages and the IDs that still pass current read policies. The browser removes revoked entries and keeps the current draft. Reconnect and foreground transitions start a fresh snapshot, and periodic snapshots pick up previously hidden content when it becomes visible. Existing direct-message history remains available to its participants under the current read policy. Current membership and message preferences still govern new sends.
+
+Each recipient has a private monotonic read cursor per peer. The browser acknowledges an incoming message after rendering it. The server verifies the message still belongs to the participant pair and passes deletion, block and moderation rules. Visible peers on the current Messages page have unread counts capped at 99+ for display. Notification read state, member-visible read receipts, circle unread counts and push-based realtime delivery are separate requirements.
+
+Disposable verification covers cursor scope, deleted and blocked messages, moderated content, client-supplied order, recipient-only acknowledgement, bounded unread counts and crossed sends in two concurrent database transactions. The browser fixture covers incremental delivery while composing, persisted acknowledgement, reconnect visibility, notification deep links and regression paths.

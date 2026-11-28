@@ -48,6 +48,10 @@ const stub = `(() => {
       if(name==='account_discussion_feed_v1')return {data:{items:[],next:null}};
       if(name==='member_connection_state_v1')return {data:'incoming'};
       if(name==='dm_block_exists')return {data:false};
+      if(name==='direct_conversation_v1')return {data:{items:tables.direct_messages.filter(row=>row.recipient_id===user.id),
+        next_order:'1',retained_ids:[],more:false}};
+      if(name==='mark_direct_conversation_read_v1')return {data:true};
+      if(name==='direct_unread_counts_v1')return {data:[]};
       fixture.rpc.push({name,args});
       if(name==='set_member_notification_preferences_v1'){
         localStorage.setItem('test.notification-preference.'+user.id,

@@ -36,6 +36,7 @@ const stub = `
     auth:{getSession:async()=>({data:{session:{user:{id}}}}),onAuthStateChange(){}},
     from,
     async rpc(name,args){
+      if(name==='direct_unread_counts_v1')return {data:[]};
       if(name==='set_message_audience_v1'){
         if(fail){fail=false;return {data:null,error:{message:'Fixture connection failure'}};}
         sessionStorage.setItem(key,args.audience);
