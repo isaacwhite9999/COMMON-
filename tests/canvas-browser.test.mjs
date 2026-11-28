@@ -37,7 +37,7 @@ try {
   await page.getByRole('status').filter({ hasText: 'Rendered histogram' }).waitFor();
   await page.getByRole('button', { name: 'Save revision' }).click();
   assert.equal(await page.getByLabel('Revision for Close history').locator('option').count(), 2);
-  await page.getByRole('button', { name: 'Duplicate' }).click();
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
   await page.getByLabel('Revision for histogram Close (copy)').waitFor();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export JSON' }).click();
