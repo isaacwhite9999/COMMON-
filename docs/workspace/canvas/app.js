@@ -6,6 +6,7 @@
   const builder = get('builder');
   const figure = get('figure');
   const status = get('status');
+  let application;
   let worker, metadata, active, selected, busy = false, plotLibrary, accountDerived = false;
 
   function report(text) { status.textContent = text; }
@@ -61,6 +62,7 @@
         current.terminate();
         worker = null;
         metadata = null;
+        application?.reset(null);
         active = null;
         selected = null;
         get('source').textContent = 'Reload the data source after a timeout.';
@@ -115,6 +117,7 @@
     get('provenance').hidden = true;
     active = selected = metadata = null;
     accountDerived = false;
+    application?.reset(null);
     get('sample').hidden = true;
     get('source').textContent = 'Reading source…';
     window.Plotly?.purge(figure);
@@ -125,14 +128,20 @@
       fields();
       availability();
       preview(metadata);
+      application?.reset(metadata);
       get('source').textContent = name + ' · ' + metadata.count + ' rows · SHA-256 ' + metadata.digest;
       if (provenance) {
-        const link = document.createElement('a');
-        link.href = provenance.url;
-        link.textContent = 'Official series';
-        get('provenance').replaceChildren('Record dates ' + provenance.first + ' to ' + provenance.last +
-          ' · Retrieved ' + provenance.retrievedAt + ' · ', link);
-        get('provenance').hidden = false;
+        const target = get('provenance');
+        target.textContent = 'Record dates ' + provenance.first + ' to ' + provenance.last;
+        if (provenance.url) {
+          const link = document.createElement('a');
+          link.href = provenance.url;
+          link.textContent = 'Official series';
+          target.append(' · Retrieved ' + provenance.retrievedAt + ' · ', link);
+        } else {
+          target.append(' · Simulated report ' + provenance.reportId + ' · ' + provenance.engine);
+        }
+        target.hidden = false;
       }
       report('Map the fields for this source or open a matching saved revision.');
     } catch (error) {
@@ -140,14 +149,12 @@
       throw error;
     }
   }
-  async function plot(spec, current = () => true) {
-    if (!metadata) throw Error('Load a CSV or workspace dataset first.');
-    const { trace, labels, count, excluded, spec: checked } = await workerCall('plot', { spec });
+  async function visualize(target, {trace,labels,spec:checked}, current = () => true) {
     const Plotly = await library();
     if (!current()) return;
     const theme = getComputedStyle(document.documentElement);
     const background = theme.getPropertyValue('--panel').trim();
-    await Plotly.react(figure, [{ ...trace, hoverlabel: { namelength: 0 } }], {
+    await Plotly.react(target, [{ ...trace, hoverlabel: { namelength: 0 } }], {
       title: { text: labels.title }, autosize: true, height: 400, paper_bgcolor: background, plot_bgcolor: background,
       font: { color: theme.getPropertyValue('--ink').trim() },
       xaxis: { title: { text: labels.x } }, yaxis: { title: { text: labels.y } },
@@ -155,7 +162,15 @@
         zaxis: { title: labels.z } } } : {}),
       margin: { l: 58, r: 14, t: 60, b: 60 }
     }, { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['sendDataToCloud'] });
-    if (!current()) { Plotly.purge(figure); return; }
+    if (!current()) Plotly.purge(target);
+  }
+
+  async function plot(spec, current = () => true) {
+    if (!metadata) throw Error('Load a CSV or workspace dataset first.');
+    const result = await workerCall('plot', { spec });
+    const { count, excluded, spec: checked } = result;
+    await visualize(figure,result,current);
+    if (!current()) return;
     active = { spec: checked, digest: metadata.digest,
       ...(metadata.provenance ? { provenance: metadata.provenance } : {}) };
     showSpec(checked);
@@ -188,6 +203,29 @@
       const dataset = await CommonData.get(get('library').value);
       if (!dataset) throw Error('The selected dataset is unavailable.');
       await load(dataset.source, dataset.name);
+    });
+  });
+  function savedStrategies() {
+    return CommonCanvasSources.strategyReports(JSON.parse(localStorage.getItem('common-workspace-v1') || '{}'));
+  }
+  try {
+    const entries = savedStrategies();
+    for (const entry of entries) get('strategy-reports').add(option(entry.project+' · '+entry.run.testThrough,entry.run.id));
+    if (!entries.length) get('strategy-reports').add(option('No strategy reports saved',''));
+    const requested=new URLSearchParams(location.search).get('strategy');
+    if (entries.some(entry=>entry.run.id===requested)) get('strategy-reports').value=requested;
+    get('load-strategy').disabled = !entries.length;
+  } catch {
+    get('strategy-reports').add(option('Saved strategy reports unavailable',''));
+    get('load-strategy').disabled = true;
+  }
+  get('strategy-form').addEventListener('submit',event => {
+    event.preventDefault();
+    void run(async () => {
+      const entry = savedStrategies().find(value=>value.run.id===get('strategy-reports').value);
+      if (!entry) throw Error('The selected strategy report is no longer available.');
+      const data = CommonCanvasSources.strategySeries(entry);
+      await load(data.source,data.name,data.provenance);
     });
   });
   get('treasury').addEventListener('click', () => void run(async () => {
@@ -272,6 +310,16 @@
   get('upload').disabled = false;
   void catalog().catch(() => { get('load-library').disabled = true; });
   try { renderSaved(); } catch (error) { report(error.message); }
+  application = CommonCanvasApplicationUI.mount({
+    async evaluate(spec, values) {
+      if (busy) throw Error('Wait for the current source or chart operation to finish.');
+      busy = true;
+      try { return await workerCall('application',{spec,values}); }
+      finally { busy = false; }
+    },
+    draw: visualize,
+    release: target => window.Plotly?.purge(target)
+  });
   CommonCanvasAccount.mount({
     activeSnapshot: () => busy ? null : active,
     async openRevision(revision, current) {
