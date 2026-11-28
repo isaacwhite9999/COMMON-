@@ -61,6 +61,8 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 - **G2** [Circle governance privacy and independent review](../tests/pg_circle_governance_smoke.sql), [Chromium memo and review workflow](../tests/circle-governance-browser.test.mjs)
 - **FIN2** [Gated statement projection](../supabase/schema-drafts/external-journal.sql), [exact cent SQL and revocation tests](../tests/pg_external_journal_smoke.sql), [Chromium period statement and export](../tests/capital-statement-browser.test.mjs)
 
+- **OPS2** [Operator role and queue snapshot](../supabase/migrations/20261128044622_durable_queue_health_snapshot.sql), [operator command](../scripts/queue_health.py), [queue authorization and query-plan tests](../tests/pg_jobs_integration.py)
+
 ## Individual requirements
 
 ### Quant
@@ -515,7 +517,7 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | PLATFORM-024 | Realtime scoped subscriptions | Missing | OPS | Current API, database and validation tooling; no matching operational mechanism |
 | PLATFORM-025 | Rate limits and quotas | Partial | OPS | Bounded implementation and test evidence exist; full product and hosted operational assurance remain open. |
 | PLATFORM-026 | Cost controls | Partial | OPS | Bounded implementation and test evidence exist; full product and hosted operational assurance remain open. |
-| PLATFORM-027 | Observability and monitoring | Partial | OPS | Bounded implementation and test evidence exist; full product and hosted operational assurance remain open. |
+| PLATFORM-027 | Observability and monitoring | Partial | OPS2 | A read-only operator role and JSON command expose bounded queue age, lease and recent terminal counts with no job payloads. Hosted alerting and end-to-end coverage remain open. |
 | PLATFORM-028 | Secrets management | Partial | OPS | Bounded implementation and test evidence exist; full product and hosted operational assurance remain open. |
 | PLATFORM-029 | Backups and recovery | Partial | OPS1 | Disposable PostgreSQL crash recovery and cold-backup restore passed. Hosted backup cadence, independently tested restore and point-in-time recovery remain open. |
 | PLATFORM-030 | Staging and production separation | Partial | OPS1 | Isolated public candidate has a generated disabled configuration. A connected hosted staging environment and provider fixture are open. |
@@ -613,8 +615,8 @@ These are separate grouped requirements from the granular counts above. An item 
 | Local and member publishing | Reviewed summaries can reach a private discussion and nonbinding poll. Source artifacts, versioned articles, shared notebooks and contributor review are absent. | SOCIAL-037–054 and SOCIAL-100–115 record partial and missing steps. |
 | Direct messaging | An open conversation had no way to fetch incoming messages in place. | Added scoped manual refresh with draft preservation and an accessible input name. Realtime, unread and attachment work remain open. |
 | Browser Python | Stop was offered when the project had no active job. | The control now reflects runtime state, with browser checks of idle state and completion. |
-| Settings and accessibility | Account/profile and selected browser preferences are wired. Security, devices, data rights, notifications, integrations, compute, entitlements and billing remain incomplete. Layout checks and keyboard tests have narrower coverage than a full accessibility audit. | PLATFORM-011–014, PLATFORM-036 and individual social settings remain open. |
-| Governance and financial accounting | Educational votes and modeled capital are implemented. The wallet's disabled controls and the external-journal gate represent unavailable operations. The queue also disables financial dispatch. | SOCIAL-128 and SOCIAL-134–161 distinguish missing internal functionality from regulated activation gates. No provider or financial controls activated. |
+| Settings and accessibility | Shared settings link to account messaging privacy and the inbox supports two event preferences. Security, devices, data rights, broader notifications, integrations, compute, entitlements and billing remain incomplete. Layout checks and keyboard tests have narrower coverage than a full accessibility audit. | PLATFORM-011–014, PLATFORM-036 and individual social settings remain open. |
+| Governance and financial accounting | Educational votes and independent nonbinding memo review are available. Gated journal statements calculate aggregate period balances and compare cash manually. The wallet and financial dispatch remain inactive. | SOCIAL-128 and SOCIAL-134–161 distinguish missing internal functionality from regulated activation gates. No provider or financial controls activated. |
 | Release and operations | Test CI, schema migrations and local load fixtures exist. No evidence of production restore drills, hosted authorizations, rollout approvals, or full-capacity verification. | PLATFORM-027–030 and PLATFORM-037–038 remain open. |
 
 ## Independently executed verification

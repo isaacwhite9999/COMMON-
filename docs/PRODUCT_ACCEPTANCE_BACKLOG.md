@@ -33,7 +33,7 @@ The [independent acceptance audit](INDEPENDENT_ACCEPTANCE_AUDIT.md) cross-refere
 - [ ] Q01.04 **Remaining** — Plan/tool/execute/observe/validate state machine with bounded retries, debugging and code corrections
 - [ ] Q01.05 **Remaining** — Fundamental, technical, quant, portfolio, macro, SEC, risk, modeling, data retrieval and verification agents
 - [ ] Q01.06 **Remaining** — Multi-agent orchestration, streaming responses, tool traces, model selection and cost tracking
-- [ ] Q01.07 **Remaining** — Long-running jobs, pause/resume/cancel, per-project permissions, approval gates and evidence citations
+- [ ] Q01.07 **Partial / implemented in branch** — Private planning runs with reviewed evidence, versioned approval, expiry, retry and cancellation fencing. Long-running workers and broader job controls remain open.
 
 ### Q02 — Research IDE (workstream 03)
 
@@ -74,7 +74,7 @@ Q04.01 browser metadata, source isolation, and upgrade evidence are recorded in 
 
 - [ ] Q06.01 **Partial / implemented in branch** — Multi-asset covariance/correlation, historical and Gaussian VaR, historical ES, risk contributions, historical drawdown and simulated rebalancing; local risk reports
 - [ ] Q06.02 **Partial / implemented in branch** — Existing terminal financial calculators, DCF and options payoff/Greeks; audit existing coverage
-- [ ] Q06.03 **Remaining** — Optimization (efficient frontier, risk parity), factor models, constrained allocation, rebalancing, benchmark attribution, stress scenarios, liquidity and concentration
+- [ ] Q06.03 **Partial / implemented in branch** — Worker-backed long-only mean-variance optimization, efficient frontier and saved allocation comparisons. Risk parity, factor models, costs, attribution, stress and executable rebalancing remain open.
 - [ ] Q06.04 **Remaining** — Options IV surfaces, term structures, exposure and strategy research
 - [ ] Q06.05 **Remaining** — Corporate ownership mapping, 13F comparisons, beneficial owners, insiders, shareholder concentration, boards, proxies, governance and corporate-action intelligence
 - [ ] Q06.06 **Remaining** — Statement analysis, comparable valuation, acquisition/PE modeling, capital structures, venture cap tables/runway/dilution and investment memos
@@ -108,9 +108,9 @@ Q04.01 browser metadata, source isolation, and upgrade evidence are recorded in 
 
 - [ ] S04.01 **Partial / implemented in branch** — Nonbinding polls, voting and result details; not corporate proxy or legally binding investment authority
 - [ ] S04.02 **Partial / implemented in branch** — Circle capital scenario planner with acquisition budget/reserves/costs/stress/quorum illustration; educational only
-- [ ] S04.03 **Partial / implemented in branch** — External recordkeeping schema draft and UI: balanced USD entries, exact reversals, private-circle authorization, audit/export; feature disabled, not verified balances
-- [ ] S04.04 **Remaining** — Legal entity onboarding, separate eligible members and ownership rights, versioned mandates/charters, investment committees, due diligence, memos and amendments
-- [ ] S04.05 **Remaining** — Eligibility snapshots, quorum, approval thresholds, conflicts, abstentions, independent sign-off, revocation, meeting minutes, decision audit and execution tracking
+- [ ] S04.03 **Partial / implemented in branch** — Gated external journal, exact reversals and aggregate period statements with manual closing-cash comparison. Provider-verified balances and financial activation remain open.
+- [ ] S04.04 **Partial / implemented in branch** — Private proposal memoranda record diligence, risks and disclosures. Legal entity onboarding, committee design, ownership rights and memo amendments remain open.
+- [ ] S04.05 **Partial / implemented in branch** — Independent nonbinding review, conflict attestation and proposal history. Quorum, approval thresholds, binding authority and execution auditing remain open.
 - [ ] S04.06 **Remaining** — Member capital accounts, provider-neutral deposit/withdrawal/recurring contribution intents, pooled treasury, immutable double-entry ledger, verified idempotent webhooks and reconciliations
 - [ ] S04.07 **Remaining** — Authorized brokerage orders, position and settlement tracking, NAV, distributions, redemptions/exits, fees, statements, tax records and disputes
 - [ ] S04.08 **External activation gate** — Live money movement, custody, investment offers and securities execution: requires approved legal structure, authorized financial partners and operational controls; no live activation before gates
@@ -130,7 +130,7 @@ API operations evidence for X01.05 and X01.06 is recorded in [isolated API stagi
 
 - [ ] X01.01 **Partial / implemented in branch** — Separate static research, terminal, studio and community entrypoints; FastAPI prototype and Supabase auth/community backend; draft PR, not unified deployment
 - [ ] X01.02 **Remaining** — Unified session, navigation, shared component system and responsive institutional UX; accessible dense data and beginner progressive disclosure
-- [ ] X01.03 **Remaining** — Deep nested settings: account/security/privacy, appearance/density, AI/model/memory/commands, data/entitlements, compute, portfolio, circles/governance, integrations/API, notifications, billing/usage
+- [ ] X01.03 **Partial / implemented in branch** — Shared navigation to account messaging privacy and private notification preferences. Account security, portfolio, compute, entitlement and billing settings remain open.
 - [ ] X01.04 **Remaining** — Mobile iOS/Android strategy, offline/recovery where appropriate, notification permissions
 - [ ] X01.05 **Partial / implemented in branch** — Durable PostgreSQL queue and read-only operator health snapshots. Broader typed service boundaries, persistence, storage, pagination, cache, migration strategy, monitoring, backups, disaster recovery, secrets, audit, environment separation and cost limits remain under implementation.
 - [ ] X01.06 **Remaining** — Unit/integration/browser/mobile/security/financial verification, accessibility, load and visual tests; staging smoke and deployment/rollback gates
@@ -146,4 +146,4 @@ X01.05, X01.06, Q01.07 and Q03.05 have tested infrastructure coverage for durabl
 
 ## COMMON Canvas expansion
 
-The [Canvas acceptance checklist](CANVAS_ACCEPTANCE.md) tracks the expansion individually alongside the existing 450 requirements. Canvas starts with bounded browser-local visualization and specification history. The checklist distinguishes that evidence from hosted, licensed, collaborative and scientific validation work still open.
+The [Canvas acceptance checklist](CANVAS_ACCEPTANCE.md) tracks the expansion individually alongside the existing 450 requirements. Canvas includes bounded browser-local visualization and an owner-scoped account revision library for consented specifications. The checklist distinguishes that evidence from hosted, licensed, collaborative and scientific validation work still open.
