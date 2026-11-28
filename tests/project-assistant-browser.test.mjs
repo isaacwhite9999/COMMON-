@@ -6,6 +6,7 @@ const origin = 'https://assistant-fixture.invalid';
 const user = '85000001-0000-4000-8000-000000000001';
 const project = '85100001-0000-4000-8000-000000000001';
 const otherProject = '85100001-0000-4000-8000-000000000002';
+const experiment = '85100001-0000-4000-8000-000000000003';
 const goal = 'Test a chronological momentum signal';
 const evidence = 'Use historical evidence with documented transaction costs.';
 const draft = '<model-text>Verify holdout assumptions before interpreting the test.</model-text>';
@@ -27,6 +28,11 @@ try {
       const user=${JSON.stringify(user)}, project=${JSON.stringify(project)}, otherProject=${JSON.stringify(otherProject)};
       const projects=[{id:project,title:'Private model review',research_notes:'Unshared project notes'},
         {id:otherProject,title:'Independent second project'}];
+      const experiments=[{id:${JSON.stringify(experiment)},workspace_id:project,owner_id:user,
+        strategy:'buy_hold',source_sha256:'a'.repeat(64),dataset_rows:120,
+        sample_start:'2024-01-01',sample_end:'2024-06-01',method_version:'lab-v1',
+        metrics:{trainThrough:'2024-03-01',testFrom:'2024-03-02',holdout:{totalReturn:.1,maxDrawdown:-.2,annualVolatility:.3,sharpe:null},
+         benchmark:{totalReturn:.08,maxDrawdown:-.05,annualVolatility:.19,sharpe:1.2}}}];
       let authChanged;
       window.fixture={
         calls:[], deny:true, defer:false,
@@ -60,6 +66,7 @@ try {
             const table='research_assistant_runs',rows=read(table);
             const row=rows.find(item=>item.id===body.run_id&&item.version===body.run_version);
             if(!row||!body.consent)return {error:new Error('Stale approval')};
+            if(row.experiment_id&&body.tool_consent!==true)return {error:new Error('Missing tool consent')};
             row.state='running';row.version++;row.attempts++;
             row.lease_expires_at=new Date(Date.now()+120000).toISOString();
             persist(table,rows);
@@ -68,6 +75,8 @@ try {
             if(current.state==='cancelled')return {error:new Error('Cancelled')};
             current.state=upstream.error?'failed':'succeeded';current.version++;
             if(upstream.data){current.draft=upstream.data.text;current.result_status=upstream.data.status;}
+            if(row.experiment_id)current.tool_receipt={status:'verified_metadata',tool:'saved_backtest_evidence_v1',
+              receipt_sha256:'b'.repeat(64),evidence:{dataset_rows:120}};
             persist(table,latest);
             return upstream;
           }
@@ -92,7 +101,7 @@ try {
               return Promise.resolve({error:null});
             },
             then(resolve,reject){
-              const all=table==='research_workspaces'?projects:table.startsWith('research_assistant_')?read(table):[];
+              const all=table==='research_workspaces'?projects:table==='research_experiments'?experiments:table.startsWith('research_assistant_')?read(table):[];
               const rows=all.filter(row=>filters.every(matches=>matches(row)));
               if(command){
                 const row={...command,id:crypto.randomUUID(),created_at:'2025-01-01T00:00:00Z'};
@@ -262,9 +271,10 @@ try {
   const runs = dialog.getByRole('region',{name:'Planning runs'});
   await runs.getByText('Planning runs and approvals').click();
   await runs.getByText('No planning runs yet.').waitFor();
-  const prepareRun = async runGoal => {
+  const prepareRun = async (runGoal, selectedExperiment) => {
     await runs.getByLabel('Run goal').fill(runGoal);
     await runs.getByLabel('Run evidence').fill(evidence);
+    if(selectedExperiment)await runs.getByLabel('Saved backtest evidence').selectOption(selectedExperiment);
     await runs.getByRole('button',{name:'Prepare run'}).click();
     const item = runs.locator('details[data-run]').filter({hasText:runGoal});
     await item.locator('summary').click();
@@ -282,6 +292,19 @@ try {
   await run.getByRole('button',{name:'Approve retry'}).click();
   await run.getByText('Version 5 · 2 of 2 attempts').waitFor();
   await run.getByText(draft,{exact:true}).waitFor();
+
+  const toolRun = await prepareRun('Review the stored backtest metadata',experiment);
+  const backing = toolRun.getByLabel('Approve reading and sharing these saved backtest fields',{exact:false});
+  assert.equal(await backing.isDisabled(),true);
+  await toolRun.getByRole('button',{name:'Review saved backtest fields'}).click();
+  await toolRun.getByText(/source_sha256/).waitFor();
+  await toolRun.getByLabel('Approve sending this fixed goal',{exact:false}).check();
+  assert.equal(await toolRun.getByRole('button',{name:'Approve and run'}).isDisabled(),true);
+  await backing.check();
+  await toolRun.getByRole('button',{name:'Approve and run'}).click();
+  await toolRun.getByText('Backtest metadata validated').waitFor();
+  await toolRun.getByText('Evidence receipt · SHA-256 '+'b'.repeat(64)).waitFor();
+  assert.equal(await page.evaluate(()=>fixture.calls.at(-1).tool_consent),true);
 
   const pending = await prepareRun('Cancel a running planning request');
   await page.evaluate(()=>{fixture.defer=true});

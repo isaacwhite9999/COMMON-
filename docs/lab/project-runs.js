@@ -1,8 +1,9 @@
-/* Durable, member-approved planning runs. This panel never executes code or tools. */
+/* Durable, member-approved planning runs. Only fixed, approved evidence tools are available. */
 (() => {
   'use strict';
   const PAGE_SIZE = 8;
-  const COLUMNS = 'id,goal,evidence,state,version,attempts,lease_expires_at,draft,result_status,created_at';
+  const COLUMNS = 'id,goal,evidence,state,version,attempts,lease_expires_at,draft,result_status,created_at,experiment_id,tool_receipt';
+  const EXPERIMENT_COLUMNS = 'id,strategy,source_sha256,dataset_rows,sample_start,sample_end,metrics,method_version';
   const labels = {
     awaiting_approval: 'Awaiting approval', running: 'Running', succeeded: 'Succeeded',
     failed: 'Failed', cancelled: 'Cancelled'
@@ -21,6 +22,11 @@
           <label class="lab-label">Run evidence
             <textarea class="lab-input" name="evidence" rows="3" minlength="20" maxlength="9000" required></textarea>
           </label>
+          <label class="lab-label">Saved backtest evidence (optional)
+            <select class="lab-input" name="experiment">
+              <option value="">No saved backtest</option>
+            </select>
+          </label>
           <button class="lab-button" type="submit">Prepare run</button>
         </form>
         <p role="status"></p>
@@ -37,6 +43,7 @@
     const status = get('[role=status]');
     const failure = get('[role=alert]');
     const more = get('[data-more]');
+    const experimentPicker = form.elements.experiment;
     const approvals = new Set();
     let loaded = false;
     let loadSequence = 0;
@@ -69,6 +76,42 @@
       return node;
     };
 
+    const experimentQuery = () => scoped(client.from('research_experiments').select(EXPERIMENT_COLUMNS));
+    async function listExperiments() {
+      experimentPicker.disabled = true;
+      try {
+        const { data, error } = await experimentQuery().order('created_at', { ascending: false }).limit(25);
+        if (!active()) return;
+        if (error) throw error;
+        experimentPicker.length = 1;
+        for (const row of data) {
+          const option = document.createElement('option');
+          option.value = row.id;
+          option.textContent = `${row.strategy} · ${row.sample_start} – ${row.sample_end} · ${row.source_sha256.slice(0, 8)}`;
+          experimentPicker.append(option);
+        }
+      } catch {
+        message('Could not list saved backtests. Refresh runs to try again.', true);
+      } finally {
+        experimentPicker.disabled = false;
+      }
+    }
+
+    function experimentPreview(row) {
+      function viewMetrics(value) {
+        return {
+          total_return: value?.totalReturn, max_drawdown: value?.maxDrawdown,
+          annual_volatility: value?.annualVolatility, sharpe: value?.sharpe
+        };
+      }
+      return {
+        strategy: row.strategy, source_sha256: row.source_sha256, dataset_rows: row.dataset_rows,
+        sample_start: row.sample_start, sample_end: row.sample_end, method_version: row.method_version,
+        train_through: row.metrics?.trainThrough, test_from: row.metrics?.testFrom,
+        holdout: viewMetrics(row.metrics?.holdout), benchmark: viewMetrics(row.metrics?.benchmark)
+      };
+    }
+
     function renderRun(row, openIds) {
       const details = document.createElement('details');
       details.dataset.run = row.id;
@@ -77,6 +120,17 @@
       const expired = row.state === 'running' && Date.parse(row.lease_expires_at) <= Date.now();
       summary.textContent = row.goal + ' · ' + (expired ? 'Attempt expired' : labels[row.state]);
       details.append(summary, para(`Version ${row.version} · ${row.attempts} of 2 attempts`), para('Captured evidence'), block(row.evidence));
+      if (row.tool_receipt) {
+        const receipt = row.tool_receipt;
+        const label = receipt.status === 'verified_metadata' ? 'Backtest metadata validated' :
+          receipt.status === 'invalid_metadata' ? 'Backtest metadata invalid' : 'Saved backtest unavailable';
+        details.append(para(label));
+        if (receipt.receipt_sha256) {
+          details.append(para('Evidence receipt · SHA-256 ' + receipt.receipt_sha256),
+            block(JSON.stringify(receipt.evidence, null, 2)),
+            para('The tool checked saved metadata; it did not recalculate performance or audit the source.'));
+        }
+      }
       if (row.draft) details.append(para(`Unverified research draft · ${row.result_status}`), block(row.draft));
 
       if (enabled && row.attempts < 2 && (row.state === 'awaiting_approval' || row.state === 'failed' || expired)) {
@@ -84,17 +138,25 @@
         consent.type = 'checkbox';
         const label = document.createElement('label');
         label.append(consent, ' Approve sending this fixed goal and evidence to the configured model.');
+        const toolConsent = document.createElement('input');
+        toolConsent.type = 'checkbox';
+        toolConsent.disabled = true;
+        const toolLabel = document.createElement('label');
+        toolLabel.append(toolConsent, ' Approve reading and sharing these saved backtest fields.');
+        const canApprove = () => consent.checked && (!row.experiment_id || toolConsent.checked) && !approvals.has(row.id);
         const approve = button(row.attempts ? 'Approve retry' : 'Approve and run', async () => {
-          if (!active() || !consent.checked || approvals.has(row.id)) return;
+          if (!active() || !canApprove()) return;
           approvals.add(row.id);
           consent.checked = false;
+          toolConsent.checked = false;
           consent.disabled = true;
           approve.disabled = true;
           message('Starting the approved planning request…');
           let succeeded = false;
           try {
             const { error } = await client.functions.invoke('common-research-agent', {
-              body: { run_id: row.id, run_version: row.version, consent: true }
+              body: { run_id: row.id, run_version: row.version, consent: true,
+                ...(row.experiment_id ? { tool_consent: true } : {}) }
             });
             succeeded = !error;
           } catch {
@@ -108,7 +170,34 @@
         });
         consent.disabled = approvals.has(row.id);
         approve.disabled = true;
-        consent.addEventListener('change', () => { approve.disabled = !consent.checked || approvals.has(row.id); });
+        const refreshApproval = () => { approve.disabled = !canApprove(); };
+        consent.addEventListener('change', refreshApproval);
+        toolConsent.addEventListener('change', refreshApproval);
+        if (row.experiment_id) {
+          const preview = block('');
+          preview.hidden = true;
+          const inspect = button('Review saved backtest fields', async () => {
+            if (!active()) return;
+            inspect.disabled = true;
+            toolConsent.checked = false;
+            toolConsent.disabled = true;
+            refreshApproval();
+            try {
+              const { data, error } = await experimentQuery().eq('id', row.experiment_id).limit(1);
+              if (!active()) return;
+              if (error || data?.length !== 1) throw Error('Experiment unavailable');
+              preview.textContent = JSON.stringify(experimentPreview(data[0]), null, 2);
+              preview.hidden = false;
+              toolConsent.disabled = false;
+            } catch {
+              preview.textContent = 'The selected experiment is no longer available. Prepare a new run to use different evidence.';
+              preview.hidden = false;
+            } finally {
+              inspect.disabled = false;
+            }
+          });
+          details.append(inspect, preview, toolLabel);
+        }
         details.append(label, approve);
       }
 
@@ -175,9 +264,9 @@
     }
 
     get('details').addEventListener('toggle', event => {
-      if (event.target.open && !loaded) void load(true);
+      if (event.target.open && !loaded) { void load(true); void listExperiments(); }
     });
-    get('[data-refresh]').addEventListener('click', () => { void load(true); });
+    get('[data-refresh]').addEventListener('click', () => { void load(true); void listExperiments(); });
     more.addEventListener('click', () => { void load(); });
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -191,7 +280,7 @@
       }
       submit.disabled = true;
       try {
-        const { error } = await client.from('research_assistant_runs').insert({ workspace_id: project.id, owner_id: owner, goal, evidence });
+        const { error } = await client.from('research_assistant_runs').insert({ workspace_id: project.id, owner_id: owner, goal, evidence, experiment_id: experimentPicker.value || null });
         if (error) throw error;
         if (!active()) return;
         form.reset();
