@@ -14,6 +14,8 @@
 <script defer src="../datasets.js"></script>
 <script defer src="engine.js"></script>
 <script defer src="sources.js"></script>
+<script defer src="application.js"></script>
+<script defer src="application-ui.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -28,6 +30,10 @@
 <form id="library-form">
 <label>Workspace dataset<select id="library"></select></label>
 <button type="submit" id="load-library">Load dataset</button>
+</form>
+<form id="strategy-form">
+<label for="strategy-reports">Simulated strategy report</label><select id="strategy-reports"></select>
+<button type="submit" id="load-strategy">Load strategy equity</button>
 </form>
 <button type="button" id="treasury">Load public Treasury bill rates</button>
 <p id="source" class="muted">Load your own CSV or a saved workspace dataset.</p>
@@ -91,6 +97,31 @@
 </section>
 </div>
 </div>
+<section class="panel application" aria-labelledby="application-title">
+<h2 id="application-title">Analytical applications</h2>
+<p>Link charts and tables to a common source. Scenario values are hypothetical.</p>
+<p id="application-status" role="status">Load a data source first.</p>
+<form id="application-template">
+<label>Application template<select name="template"><option value="scenario">Level scenario</option><option value="trailing">Trailing mean</option></select></label>
+<label for="application-x">Horizontal or order column</label><select name="x" id="application-x" required></select>
+<label for="application-y">Value column</label><select name="y" id="application-y" required></select>
+<button type="submit" class="primary">Run template</button>
+</form>
+<details>
+<summary>Application specification</summary>
+<label>Application JSON<textarea id="application-spec" rows="12" maxlength="8000" spellcheck="false"></textarea></label>
+<button type="button" id="application-render">Run application JSON</button>
+</details>
+<div id="application-inputs"></div>
+<div id="application-panels"></div>
+<h3>Device application revisions</h3>
+<div class="canvas-actions">
+<button type="button" id="application-save">Save application revision</button>
+<button type="button" id="application-copy">Duplicate application</button>
+<button type="button" id="application-export">Export application JSON</button>
+</div>
+<div id="application-revisions"></div>
+</section>
 </main>
 </body>
 </html>

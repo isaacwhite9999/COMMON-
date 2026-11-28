@@ -1,5 +1,5 @@
 'use strict';
-importScripts('engine.js');
+importScripts('engine.js', 'application.js');
 
 let data;
 self.onmessage = async ({ data: message }) => {
@@ -16,6 +16,8 @@ self.onmessage = async ({ data: message }) => {
         sample: data.rows.slice(0, 20).map(row => row.map(value => value.slice(0, 200))) };
     } else if (operation === 'plot' && data) {
       result = CommonCanvas.compile(message.spec, data);
+    } else if (operation === 'application' && data) {
+      result = CommonCanvasApplication.evaluate(message.spec, data, message.values);
     } else {
       throw Error('Load an eligible CSV first.');
     }
