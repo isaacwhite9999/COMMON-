@@ -1,0 +1,78 @@
+const assert=require('node:assert/strict');
+const S=require('../docs/workspace/strategy.js');
+const config={fast:2,slow:3,holdout:.3,capital:1000,size:.5,commissionBps:100,slippageBps:200,stopLoss:.1,takeProfit:0};
+const dates=Array.from({length:50},(_,i)=>new Date(Date.UTC(2024,0,i+1)).toISOString().slice(0,10));
+const asset=(id,prices)=>({id,label:id,bars:prices.map((close,i)=>({date:dates[i],close})),adjustedClose:false});
+const growing=dates.map((_,i)=>100+i);
+const stopped=growing.map((close,i)=>i<36?close:i===36?100:90);
+const flat=dates.map(()=>100);
+const near=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<=tol,`${a} != ${b}`);
+
+const report=S.run([asset('trend',stopped),asset('cash-only',flat)],config);
+assert.equal(report.warmupThrough,dates[34]);
+assert.equal(report.testFrom,dates[35]);
+assert.equal(report.testThrough,dates[49]);
+assert.equal(report.testDates.length,15);
+assert.equal(report.tradeLog.length,2);
+assert.equal(report.totals.executions,2);
+assert.equal(report.omittedExecutions,0);
+const [buy,sell]=report.tradeLog;
+assert.deepEqual([buy.signalDate,buy.executionDate,buy.reason],[dates[34],dates[35],'trend-entry']);
+assert.deepEqual([sell.signalDate,sell.executionDate,sell.reason],[dates[36],dates[37],'stop-loss']);
+near(buy.units,100/27);
+near(buy.fill,137.7);
+near(buy.commission,5.1);
+near(buy.slippage,10);
+near(buy.cashAfter,484.9);
+near(sell.fill,88.2);
+near(sell.commission,49/15);
+near(sell.slippage,20/3);
+near(sell.cashAfter,808.3);
+near(report.finalCash,808.3);
+near(report.finalEquity,808.3);
+near(report.metrics.totalReturn,-.1917);
+near(report.metrics.curve[1],.9849);
+near(report.finalBenchmark,(500*90/135+500)/(1.02*1.01));
+near(report.totals.commission,5.1+49/15);
+near(report.totals.slippage,10+20/3);
+
+const laterChanges=stopped.map((close,i)=>i<38?close:200+i*7);
+const revised=S.run([asset('trend',laterChanges),asset('cash-only',flat)],config);
+assert.deepEqual(revised.tradeLog.slice(0,2),report.tradeLog);
+assert.deepEqual(revised.metrics.curve.slice(0,4),report.metrics.curve.slice(0,4));
+const missing=asset('cash-only',flat);
+missing.bars.splice(36,1);
+const aligned=S.run([asset('trend',stopped),missing],{...config,holdout:.32});
+assert.equal(aligned.matchedCloses,49);
+assert.equal(aligned.assets[0].omittedCloses,1);
+assert.equal(aligned.assets[1].omittedCloses,0);
+assert.equal(aligned.tradeLog.at(-1).signalDate,dates[37]);
+assert.equal(aligned.tradeLog.at(-1).executionDate,dates[38]);
+
+const rallied=growing.map((close,i)=>i<36?close:i===36?180:170);
+const profit=S.run([asset('trend',rallied),asset('flat',flat)],{...config,takeProfit:.1});
+assert.deepEqual(profit.tradeLog.map(item=>item.reason),['trend-entry','profit-target']);
+assert.equal(profit.tradeLog[1].executionDate,dates[37]);
+const simultaneous=S.run([asset('first',growing),asset('second',growing.map(close=>close*2))],{...config,size:.8});
+assert.equal(simultaneous.tradeLog.length,2);
+near(simultaneous.finalCash,0);
+near(simultaneous.assets[0].value,simultaneous.assets[1].value);
+near(simultaneous.finalEquity,simultaneous.finalBenchmark);
+assert.ok(simultaneous.tradeLog.every(trade=>trade.cashAfter>=0));
+assert.equal(S.run([asset('one',flat),asset('two',flat)],config).metrics.totalReturn,0);
+assert.throws(()=>S.run([asset('same',flat),asset('same',flat)],config),/distinct/);
+assert.throws(()=>S.run([asset('one',flat),asset('two',flat)],{...config,slow:40}),/common dates/);
+assert.throws(()=>S.run([asset('one',flat),asset('two',flat)],{...config,size:-1}),/Per-entry allocation/);
+assert.throws(()=>S.run([asset('one',flat),asset('two',flat)],{...config,commissionBps:NaN}),/Commission/);
+assert.throws(()=>S.run([asset('one',flat),asset('two',flat.map((x,i)=>i?x:0))],config),/closing prices/);
+
+const churn=Array.from({length:5000},(_,i)=>({
+ date:new Date(Date.UTC(2000,0,i+1)).toISOString().slice(0,10),close:100+(i%4===0?10:i%4===1?5:0),
+}));
+const bounded=S.run([{id:'one',bars:churn},{id:'two',bars:churn}],{...config,holdout:.5,slippageBps:0,commissionBps:0});
+assert.ok(bounded.totals.executions>S.TRADE_LOG_LIMIT);
+assert.equal(bounded.tradeLog.length,S.TRADE_LOG_LIMIT);
+assert.equal(bounded.omittedExecutions,bounded.totals.executions-S.TRADE_LOG_LIMIT);
+assert.equal(bounded.assets.reduce((sum,x)=>sum+x.executions,0),bounded.totals.executions);
+assert.ok(bounded.tradeLog.every(trade=>trade.signalDate<trade.executionDate));
+console.log('Multi-asset costs, funded sizing, delayed stops/targets, chronology and bounded execution logs passed');
