@@ -599,16 +599,32 @@ function messageBubble(message,kind,community){
    'data-id="'+e(message.id)+'" data-choice="'+kind+'"')+'</div>':'')+'</div>';
 }
 const mayMessage=peer=>messageRecipients?.ids?.has(peer)&&!isBlocked(peer);
+const directPeerPageSize=50;
+let directScope=null,directUnread={},directPeerPage=0,directRefreshing=false,directCountAt=0;
+function directPeers(){
+ return memberDirectory.filter(member=>mayMessage(member.id));
+}
+function shownDirectPeers(peers=directPeers()){
+ return peers.slice(directPeerPage*directPeerPageSize,(directPeerPage+1)*directPeerPageSize);
+}
+function directUnreadLabel(count){return count>0?(count===100?'99+':count)+' unread':''}
+function directMessageRows(){return dm.map(m=>messageBubble(m,'direct')).join('')}
 function chat(){
- const peers=memberDirectory.filter(member=>messageRecipients?.ids?.has(member.id)&&!isBlocked(member.id));
+ const allPeers=directPeers();
+ directPeerPage=Math.min(directPeerPage,Math.max(0,Math.ceil(allPeers.length/directPeerPageSize)-1));
+ const peers=shownDirectPeers(allPeers);
  return head('Messages','Private conversations are opt-in and limited to members sharing a group.')+
  '<div class="surface" style="padding:22px"><p class="small muted">Manage who can send you messages in <a href="?settings=privacy">Privacy settings</a>.</p>'+
  '<div class="section-bar"><h3>Members you can message</h3></div>'+
  (messageRecipients?.error?'<p role="status">Could not check message availability.</p>'+button('retry-message-recipients','Retry availability','secondary'):
  !messageRecipients?.ids?'<p role="status">Checking message availability…</p>':
  !peers.length?'<p>No shared-circle members are currently available to message.</p>':'')+
- '<div class="stack">'+peers.map(p=>'<div class="space connection-list-row"><div><button class="member-link" data-act="member-profile" data-id="'+p.id+'">'+e(p.display_name)+'</button> <span class="tiny muted">@'+e(p.handle)+'</span></div>'+button('dm-user','Open chat','secondary','data-id="'+p.id+'"')+'</div>').join('')+'</div>'+
- (selectedPeer?'<div class="section-bar"><h3 data-chat-focus tabindex="-1">Conversation with '+e(person(selectedPeer))+'</h3>'+button('refresh-dm','Refresh conversation','secondary')+'</div><div data-dm-refresh-status role="status"></div><div data-message-delete-status role="status"></div><div class="chat-messages">'+dm.filter(m=>(m.sender_id===selectedPeer&&m.recipient_id===session.user.id)||(m.sender_id===session.user.id&&m.recipient_id===selectedPeer)).map(m=>messageBubble(m,'direct')).join('')+'</div>'+(mayMessage(selectedPeer)?'<form data-form="dm" class="chat-write"><input class="field" name="body" required maxlength="2000" aria-label="Private message" placeholder="Write a private message"><button class="button">Send</button></form>':'<p class="muted small">New messages are unavailable in this conversation.</p>'):'')+'</div>';
+ '<div class="stack">'+peers.map(p=>'<div class="space connection-list-row"><div><button class="member-link" data-act="member-profile" data-id="'+p.id+'">'+e(p.display_name)+'</button> <span class="tiny muted">@'+e(p.handle)+'</span></div><div class="row"><span class="small muted" data-direct-unread="'+e(p.id)+'">'+e(directUnreadLabel(directUnread[p.id]))+'</span>'+
+   button('dm-user','Open chat','secondary','data-id="'+p.id+'"')+'</div></div>').join('')+'</div>'+
+ '<div class="row notification-actions" aria-label="Member pages">'+
+  (directPeerPage>0?button('previous-direct-peers','Previous members'):'')+
+  ((directPeerPage+1)*directPeerPageSize<allPeers.length?button('next-direct-peers','More members'):'')+'</div>'+
+ (selectedPeer?'<div class="section-bar"><h3 data-chat-focus tabindex="-1">Conversation with '+e(person(selectedPeer))+'</h3>'+button('refresh-dm','Refresh conversation','secondary')+'</div><div data-dm-refresh-status role="status"></div><div data-message-delete-status role="status"></div><div class="chat-messages" data-direct-thread>'+directMessageRows()+'</div>'+(mayMessage(selectedPeer)?'<form data-form="dm" class="chat-write"><input class="field" name="body" required maxlength="2000" aria-label="Private message" placeholder="Write a private message"><button class="button">Send</button></form>':'<p class="muted small">New messages are unavailable in this conversation.</p>'):'')+'</div>';
 }
 function ownership(){
  return head('Private markets & ownership','Develop documented investment theses for real assets, operating businesses, startup capital and shareholder stewardship.',button('new-project','Propose research project','primary'))+
@@ -1025,6 +1041,7 @@ function render(){
  const previousForm=previous?.querySelector('form');
  const values=previousForm&&previousForm.dataset.form!=='post'?new FormData(previousForm):null;
  root.innerHTML=baseNav()+dialog();
+ if(view==='chat')void acknowledgeVisibleDirect();
  const modal=root.querySelector('.common-member-dialog');
  if(!modal)return;
  const form=modal.querySelector('form');
@@ -1058,6 +1075,7 @@ async function init(){
    agentDesk=CommonAgentDesk.initial();agentDeskOwner=null;agentLastRequest=null;
    groups=[];memberships=[];proposals=[];projects=[];watches=[];people={};messages=[];dm=[];memberPoll=[];
    circleMessageRead++;directMessageRead++;
+   directScope=null;directUnread={};directPeerPage=0;directCountAt=0;
    moderationCases=[];moderationAppeals=[];accountRestrictions=[];selectedGroup=selectedPeer=null;
    state.inviteToken=null;state.comments=null;state.composer=state.groupCreate=state.projectCreate=state.proposalCreate=false;
    recovering=false;resetDiscussionFeed();
@@ -1092,12 +1110,21 @@ async function init(){
    if(notificationView&&notificationView.section!=='preferences')await loadNotifications(notificationView,{quiet:true});
   }catch(err){console.error(err)}finally{refreshingView=false}
  },25000);
+ setInterval(()=>void refreshVisibleDirectMessages(),4000);
  document.addEventListener('visibilitychange',()=>{
+  if(view==='chat'){
+   if(document.hidden){
+    directMessageRead++;directScope=null;dm=[];
+    root.querySelector('[data-direct-thread]')?.replaceChildren();
+   }else void refreshVisibleDirectMessages(true);
+   return;
+  }
   if(view==='notifications'){notificationView=null;render();return}
   if(!currentDiscussionScope()&&!connectionListSection()&&!(view==='profile'&&Object.hasOwn(followSections,profileSection)))return;
   resetDiscussionFeed();followProfile=followList=null;render();
  });
  window.addEventListener('online',()=>{
+  void refreshVisibleDirectMessages(true);
   if(discussionFeed?.error)void readDiscussionPage(discussionFeed);
   else if(discussionThread?.error)void readDiscussionPage(discussionThread,{thread:true});
   if(followProfile?.error)void loadFollowProfile(followProfile,true);
@@ -1142,16 +1169,85 @@ async function loadMessages(){
  }
 }
 async function loadGroupMembers(){const cid=selectedGroup,uid=session?.user?.id;if(!cid||!uid||!joined(cid))return;const rows=await call(client.from('memberships').select('user_id,role').eq('community_id',cid).limit(150));if(selectedGroup!==cid||session?.user?.id!==uid)return;memberPoll=rows;const ids=rows.map(x=>x.user_id).filter(id=>!people[id]);if(ids.length){const p=await call(client.from('profiles').select('id,display_name,handle,allow_direct_messages').in('id',ids));if(selectedGroup===cid&&session?.user?.id===uid)for(const x of p)people[x.id]=x;}}
-async function loadDM(){
+async function loadDM({incremental=false,patch=false}={}){
  const peer=selectedPeer, uid=session?.user?.id;
- if(!peer||!uid)return;
+ if(!peer||!uid||document.hidden)return;
  const read=++directMessageRead;
- const readDirection=(sender,recipient)=>call(client.from('direct_messages').select('*')
-  .eq('sender_id',sender).eq('recipient_id',recipient).order('created_at',{ascending:false}).limit(100));
- const [incoming,outgoing]=await Promise.all([readDirection(peer,uid),readDirection(uid,peer)]);
- if(read===directMessageRead&&selectedPeer===peer&&session?.user?.id===uid){
-  dm=[...incoming,...outgoing].sort((a,b)=>a.created_at.localeCompare(b.created_at));
+ const stillOpen=()=>read===directMessageRead&&view==='chat'&&selectedPeer===peer&&session?.user?.id===uid&&!document.hidden;
+ if(directScope?.owner!==uid||directScope.peer!==peer)directScope={owner:uid,peer};
+ const scope=directScope;
+ const after=incremental?scope.cursor:null;
+ const result=await call(client.rpc('direct_conversation_v1',{
+  peer_id:peer,...(after?{after_order:after,known_ids:dm.map(message=>message.id)}:{})
+ }));
+ if(!stillOpen())return;
+ const retained=after?new Set(result.retained_ids):null;
+ const next=[...(retained?dm.filter(message=>retained.has(message.id)):[]),...result.items].slice(-200);
+ const changed=next.length!==dm.length||next.some((message,index)=>message.id!==dm[index].id);
+ dm=next;scope.cursor=result.next_order;
+ if(!after)scope.snapshotAt=Date.now();
+ if(patch&&changed){
+  const thread=root.querySelector('[data-direct-thread]');
+  if(thread){
+   const active=thread.contains(document.activeElement)?document.activeElement.dataset.id:null;
+   thread.innerHTML=directMessageRows();
+   if(active)thread.querySelector('[data-id="'+CSS.escape(active)+'"]')?.focus({preventScroll:true});
+  }
  }
+ if(patch)void acknowledgeVisibleDirect();
+}
+async function acknowledgeVisibleDirect(){
+ const scope=directScope;
+ if(!scope||document.hidden||view!=='chat'||scope.peer!==selectedPeer||
+    scope.owner!==session?.user?.id||!root.querySelector('[data-direct-thread]'))return;
+ const latest=dm.findLast(message=>message.sender_id===scope.peer);
+ if(!latest||[scope.acknowledged,scope.pendingId].includes(latest.id))return;
+ scope.pendingId=latest.id;
+ try{
+  const marked=await call(client.rpc('mark_direct_conversation_read_v1',{
+   peer_id:scope.peer,latest_message_id:latest.id
+  }));
+  if(directScope===scope&&scope.pendingId===latest.id&&marked){
+   scope.acknowledged=latest.id;directCountAt=0;
+  }
+ }catch{ /* The next visible read retries the acknowledgement. */ }
+ finally{if(scope.pendingId===latest.id)scope.pendingId=null}
+}
+async function refreshDirectCounts(){
+ const uid=session?.user?.id;
+ if(!uid||view!=='chat')return;
+ const page=directPeerPage,peers=shownDirectPeers().map(member=>member.id);
+ if(!peers.length)return;
+ const rows=await call(client.rpc('direct_unread_counts_v1',{peer_ids:peers}));
+ if(uid!==session?.user?.id||view!=='chat'||page!==directPeerPage||document.hidden)return;
+ directUnread=Object.fromEntries(rows.map(row=>[row.peer_id,row.unread]));
+ for(const label of root.querySelectorAll('[data-direct-unread]')){
+  label.textContent=directUnreadLabel(directUnread[label.dataset.directUnread]);
+ }
+}
+async function refreshVisibleDirectMessages(snapshot=false){
+ if(view!=='chat'||!session?.user||document.hidden||!navigator.onLine||busy||directRefreshing)return;
+ directRefreshing=true;
+ const owner=session.user.id,peer=selectedPeer;
+ try{
+  if(peer){
+   const incremental=!snapshot&&Date.now()-(directScope?.snapshotAt||0)<60000;
+   await loadDM({incremental,patch:true});
+   if(view==='chat'&&owner===session?.user?.id&&peer===selectedPeer){
+    const message=root.querySelector('[data-dm-refresh-status]');
+    if(message)message.textContent='';
+   }
+  }
+  if(Date.now()-directCountAt>=12000){
+   directCountAt=Date.now();
+   await refreshDirectCounts();
+  }
+ }catch{
+  if(view==='chat'&&owner===session?.user?.id&&peer===selectedPeer){
+   const message=root.querySelector('[data-dm-refresh-status]');
+   if(message)message.textContent='Conversation could not refresh. Try again.';
+  }
+ }finally{directRefreshing=false}
 }
 async function acceptInvite(token){await call(client.rpc('accept_private_invite',{token}));pendingInvite=null;try{sessionStorage.removeItem('common.pendingInvite')}catch{}history.replaceState(null,'',base);await refresh();status('Joined the private community.');}
 async function dispatch(action,element){
@@ -1410,6 +1506,10 @@ async function dispatch(action,element){
   root.querySelector('[data-chat-focus]')?.focus();
   return;
  }
+ if(action==='previous-direct-peers'||action==='next-direct-peers'){
+  directPeerPage+=action==='next-direct-peers'?1:-1;
+  directCountAt=0;render();await refreshDirectCounts();return;
+ }
  if(action==='refresh-dm'){
   const peer=selectedPeer,uid=session.user.id;
   const stillOpen=()=>view==='chat'&&selectedPeer===peer&&session?.user?.id===uid;
@@ -1434,7 +1534,7 @@ async function dispatch(action,element){
   const allowed=await call(client.rpc('can_send_dm',{recipient:id}));
   if(session?.user?.id!==owner)return;
   if(!allowed){messageRecipients=null;throw Error('This member is unavailable for direct messages.');}
-  selectedPeer=id;dm=[];view='chat';await loadDM();render();return
+  selectedPeer=id;dm=[];directScope=null;view='chat';await loadDM();render();return
  }
  if(action==='appeal-case'){
    const c=moderationCases.find(x=>x.id===id);
