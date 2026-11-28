@@ -8,6 +8,7 @@ on:
       - 'supabase/schema-drafts/**'
       - 'tests/pg_*.sql'
       - 'tests/recovery-drill.py'
+      - 'tests/pg_dm_delivery_concurrency.py'
       - '.github/workflows/test-community-db.yml'
   pull_request:
 
@@ -45,6 +46,8 @@ jobs:
             echo "Applying $sql"
             psql -X -v ON_ERROR_STOP=1 -f "$sql"
           done
+      - name: Verify direct conversation cursors, unread counts and visibility
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_direct_conversation_smoke.sql
       - name: Verify private notification delivery, preferences and visibility
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_member_notifications_smoke.sql
       - name: Verify private Canvas documents and revisions
@@ -77,6 +80,13 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_discussion_drafts_smoke.sql
       - name: Verify private circle governance and independent reviews
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_circle_governance_smoke.sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify concurrent direct-message delivery order
+        run: |
+          python3 -m pip install 'psycopg[binary]==3.3.9'
+          python3 tests/pg_dm_delivery_concurrency.py
       - name: Validate external recordkeeping schema draft in disposable database
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/schema-drafts/external-journal.sql

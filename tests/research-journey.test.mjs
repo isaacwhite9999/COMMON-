@@ -24,7 +24,10 @@ try {
         {id:'84100000-0000-4000-8000-000000000002',name:'Public Circle',visibility:'public',category:'markets'}];
       const tables={profiles:[profile,peer],communities:groups,proposals:[],community_messages:[],direct_messages:[],watchlist_items:[{user_id:uid,symbol:'SPY'}],memberships:groups.map(group=>({community_id:group.id,user_id:uid,role:'member'})).concat([{community_id:circle,user_id:peer.id,role:'member'}])};
       let session=sessionStorage.getItem('fixture-session')?{user:{id:uid}}:null, posted=null;
-      window.journey={calls:[],reject:true,incoming(){tables.direct_messages.push({id:'fixture-dm',sender_id:peer.id,recipient_id:uid,created_at:'2024-01-01T00:00:00Z',body:'New private reply'});}};
+      window.journey={calls:[],reject:true,readOrder:0,dmReads:[],incoming(body='New private reply'){
+        tables.direct_messages.push({id:'fixture-dm-'+tables.direct_messages.length,sender_id:peer.id,recipient_id:uid,
+          created_at:'2024-01-01T00:00:00Z',body,order:tables.direct_messages.length+1});
+      }};
       const api={
         functions:{invoke(){throw Error('The draft must never invoke a model automatically')}},
         auth:{getSession:async()=>({data:{session}}),onAuthStateChange(){},
@@ -33,7 +36,7 @@ try {
           const predicates=[];let single=false;
           const query={insert(value){
             if(!['proposals','community_messages','direct_messages'].includes(table))throw Error('Unexpected write to '+table);
-            tables[table].push({...value,id:'84300000-0000-4000-8000-000000000001',status:'open',deleted_at:null,created_at:'2024-01-01T00:00:01Z'});
+            tables[table].push({...value,id:'84300000-0000-4000-8000-000000000001',status:'open',deleted_at:null,created_at:'2024-01-01T00:00:01Z',order:tables[table].length+1});
             return Promise.resolve({data:null});
           },select(){return query},eq(key,value){predicates.push(row=>row[key]===value);return query},
             is(key,value){predicates.push(row=>row[key]===value);return query},in(key,values){predicates.push(row=>values.includes(row[key]));return query},
@@ -48,6 +51,21 @@ try {
         async rpc(name,args){
           if(name==='available_message_recipients_v1')return {data:args.candidate_ids.filter(id=>id===peer.id)};
           if(name==='can_send_dm')return {data:args.recipient===peer.id};
+          if(name==='direct_conversation_v1'){
+            if(journey.failDM)return {error:{message:'Fixture read failure'}};
+            journey.dmReads.push(args);
+            const visible=journey.blockedDM?[]:tables.direct_messages.filter(row=>!row.deleted_at);
+            const items=visible.filter(row=>row.order>Number(args.after_order||0));
+            return {data:{items,next_order:items.length?String(items.at(-1).order):args.after_order||null,
+              retained_ids:visible.filter(row=>args.known_ids?.includes(row.id)).map(row=>row.id),more:false}};
+          }
+          if(name==='mark_direct_conversation_read_v1'){
+            const row=tables.direct_messages.find(item=>item.id===args.latest_message_id);
+            journey.readOrder=Math.max(journey.readOrder,row.order);
+            return {data:true};
+          }
+          if(name==='direct_unread_counts_v1')return {data:args.peer_ids.map(id=>({peer_id:id,unread:journey.blockedDM?0:
+            tables.direct_messages.filter(row=>row.sender_id===id&&row.order>journey.readOrder&&!row.deleted_at).length}))};
           if(name==='delete_chat_message_v1'){
             const table=args.message_kind==='direct'?'direct_messages':'community_messages';
             const row=tables[table].find(item=>item.id===args.message_id&&!item.deleted_at&&
@@ -141,8 +159,23 @@ try {
   await page.getByRole('button',{name:'Capital & treasury'}).click();
   await page.getByRole('button',{name:'External journal'}).click();
   await page.getByRole('heading',{name:'External journal not activated'}).waitFor();
+  await page.evaluate(()=>journey.incoming('Unread before opening'));
   await page.locator('.navbar').getByRole('button',{name:'Messages',exact:true}).click();
+  await page.getByText('1 unread',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Open chat'}).click();
+  await page.getByText('Unread before opening').waitFor();
+  await page.waitForFunction(()=>journey.readOrder===1);
+  await page.getByRole('button',{name:'Refresh conversation'}).waitFor();
+  await page.evaluate(()=>journey.incoming('Incremental delivery while composing'));
+  await page.getByLabel('Private message').fill('Draft survives update');
+  await page.getByText('Incremental delivery while composing').waitFor();
+  assert.equal(await page.getByLabel('Private message').inputValue(),'Draft survives update');
+  await page.waitForFunction(()=>journey.readOrder===2);
+  assert.ok(await page.evaluate(()=>journey.dmReads.some(read=>read.after_order==='1'&&read.known_ids.length===1)));
+  await page.evaluate(()=>{journey.blockedDM=true;window.dispatchEvent(new Event('online'));});
+  await page.getByText('Unread before opening').waitFor({state:'hidden'});
+  await page.evaluate(()=>{journey.blockedDM=false;window.dispatchEvent(new Event('online'));});
+  await page.getByText('Unread before opening').waitFor();
   await page.getByLabel('Private message').fill('Unsent research question');
   await page.evaluate(()=>{journey.incoming();journey.failDM=true;});
   await page.getByRole('button',{name:'Refresh conversation'}).click();
@@ -174,7 +207,7 @@ try {
   await page.getByRole('link',{name:'Research SPY'}).click();
   assert.equal(await page.getByLabel('Instrument (optional)').inputValue(),'SPY');
   assert.deepEqual(failures,[]);
-  console.log('PASS real backtest, signed-out reviewer, explicit private recipient, retry, publication, nonbinding poll, gated accounting and scoped chat deletion');
+  console.log('PASS real backtest, signed-out reviewer, explicit private recipient, retry, publication, nonbinding poll, gated accounting, scoped chat deletion, unread state, incremental delivery and reconnect');
 } finally {
   await browser.close();
 }
