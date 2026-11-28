@@ -53,4 +53,5 @@ workspace/quant.js
 workspace/report-controls.js
 workspace/report.js
 workspace/risk.js
+workspace/strategy.js
 workspace/style.css
