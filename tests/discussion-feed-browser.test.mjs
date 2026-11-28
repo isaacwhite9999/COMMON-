@@ -23,6 +23,8 @@ const stub = `
   const clientCalls = window.feedFixture = {tables:[],pages:[],fail:false,revoked:false,blocked:false};
   const readRelationships = () => JSON.parse(sessionStorage.getItem('fixture.follows')||'[]');
   const writeRelationships = rows => sessionStorage.setItem('fixture.follows',JSON.stringify(rows));
+  const readBookmarks = () => JSON.parse(sessionStorage.getItem('fixture.bookmarks.'+current)||'[]');
+  const writeBookmarks = rows => sessionStorage.setItem('fixture.bookmarks.'+current,JSON.stringify(rows));
   const tables = {profiles:[profile,author],communities:[circle],
     memberships:[{community_id:circle.id,user_id:uid,role:'member'}]};
   const connectionKey='fixture.connection';
@@ -81,7 +83,20 @@ const stub = `
         }else sessionStorage.removeItem(connectionKey);
         return {data:true,error:null};
       }
-      if(name!=='discussion_feed_v1')return {data:null,error:new Error('Unexpected RPC')};
+      if(name==='set_discussion_bookmark_v1'){
+        const ids=new Set(readBookmarks());
+        if(args.saved)ids.add(args.post_id);else ids.delete(args.post_id);
+        writeBookmarks([...ids]);
+        return {data:args.saved,error:null};
+      }
+      if(name==='adopt_discussion_bookmarks_v1'){
+        if(clientCalls.failAdoption)return {error:{message:'Fixture import failure'}};
+        const accepted=args.device_ids.filter(id=>id===recent.id||id===older.id);
+        writeBookmarks([...new Set([...readBookmarks(),...accepted])]);
+        return {data:accepted,error:null};
+      }
+      if(name==='clear_discussion_bookmarks_v1'){writeBookmarks([]);return {data:null,error:null};}
+      if(name!=='account_discussion_feed_v1')return {data:null,error:new Error('Unexpected RPC')};
       clientCalls.pages.push(args);
       if(clientCalls.fail)return {data:null,error:new Error('Fixture network failure')};
       let data=empty;
@@ -90,10 +105,11 @@ const stub = `
             args.feed_scope==='following'&&readRelationships().length&&!clientCalls.blocked)
           data=args.before_id?{items:[older],next:null}:{items:[recent],next:cursor};
         if(args.feed_scope==='saved')
-          data={items:[recent,older].filter(item=>args.saved_ids.includes(item.id)),next:null};
+          data={items:[recent,older].filter(item=>readBookmarks().includes(item.id)),next:null};
         if(args.feed_scope==='replies')
           data={items:[{...recent,body:'Thread reply fixture'}],next:null};
       }
+      data={...data,items:data.items.map(item=>({...item,bookmarked:readBookmarks().includes(item.id)}))};
       return {data,error:null};
     }
   })};
@@ -125,12 +141,31 @@ try {
   assert.equal(await recent.count(),0);
   assert.equal(await page.evaluate(()=>feedFixture.pages.at(-1).before_time),'2024-06-01T00:00:00.123456+00:00');
 
-  // Bookmark an older post and verify that Saved requests the exact ID.
+  // Bookmark an older post, then adopt a visible legacy ID (only on consent).
   await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByRole('button',{name:'Saved',exact:true}).waitFor();
+  const deviceKey='common.bookmarks.71000002-0000-4000-8000-000000000002';
+  const visibleId='73000000-0000-4000-8000-000000000002';
+  const unavailableId='73000000-0000-4000-8000-000000000099';
+  await page.evaluate(([key,ids])=>localStorage.setItem(key,JSON.stringify(ids)),[deviceKey,[visibleId,unavailableId]]);
+  await page.reload();
+  await recent.waitFor();
   await page.getByRole('button',{name:'Saved research'}).click();
   await older.waitFor();
-  assert.deepEqual(await page.evaluate(()=>feedFixture.pages.at(-1).saved_ids),
-    ['73000000-0000-4000-8000-000000000001']);
+  assert.equal(await recent.count(),0,'Legacy bookmarks were imported without user action');
+  assert.equal(await page.evaluate(()=>feedFixture.pages.at(-1).saved_ids),undefined);
+  await page.evaluate(()=>{feedFixture.failAdoption=true;});
+  await page.getByRole('button',{name:'Import device bookmarks'}).click();
+  await page.getByRole('alert').getByText('Fixture import failure').waitFor();
+  assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),deviceKey),[visibleId,unavailableId]);
+  await page.evaluate(()=>{feedFixture.failAdoption=false;});
+  await page.getByRole('button',{name:'Import device bookmarks'}).click();
+  await recent.waitFor();
+  await page.getByText('1 unavailable bookmark remains on this device.',{exact:false}).waitFor();
+  assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),deviceKey),[unavailableId]);
+  await page.locator('article').filter({has:recent}).getByRole('button',{name:'Saved',exact:true}).click();
+  await older.waitFor();
+  await recent.waitFor({state:'hidden'});
 
   await page.getByRole('button',{name:'My circles'}).click();
   await recent.waitFor();
@@ -197,6 +232,9 @@ try {
   await page.evaluate(()=>feedFixture.switchAccount());
   // The recipient must reload from their own account after the session changes.
   await recent.waitFor();
+  await page.getByRole('button',{name:'Saved research'}).click();
+  await page.getByText('No saved discussions are visible.').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Import device bookmarks'}).count(),0);
   await openProfile();
   await page.getByRole('button',{name:'Connections',exact:true}).click();
   await page.getByRole('button',{name:'Accept request',exact:true}).click();
@@ -220,6 +258,13 @@ try {
   await page.getByRole('button',{name:'Received',exact:true}).click();
   await page.getByRole('button',{name:'Decline request',exact:true}).click();
   await page.getByText('No received requests.').waitFor();
+  await page.getByRole('button',{name:'Saved research',exact:true}).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button',{name:'Clear account bookmarks'}).click();
+  await page.getByRole('status').getByText('Account bookmarks cleared.').waitFor();
+  await page.getByRole('button',{name:'Open saved research'}).click();
+  await page.getByText('No saved discussions are visible.').waitFor();
+  await page.getByRole('button',{name:'Discard device bookmarks'}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   console.log('PASS '+(desktop?'desktop':'mobile')+' discussion pagination, timestamp precision, older bookmarks, replies, retry, scope isolation, following, member lists and consent-based connection requests');
