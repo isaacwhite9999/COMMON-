@@ -5,12 +5,20 @@ import { launchBrowser } from './browser.mjs';
 const base=process.env.COMMON_SITE_URL||'http://127.0.0.1:8765/';
 const uid='42000000-0000-4000-8000-000000000001';
 const circle='42000000-0000-4000-8000-000000000002';
+const reviewer='42000000-0000-4000-8000-000000000003';
 const sdk=`
 (() => {
  const profile={id:'${uid}',display_name:'Fixture member',handle:'fixture-member'};
  const community={id:'${circle}',name:'Ledger fixture circle',description:'Disposable fixture',visibility:'private',category:'markets'};
- const fixture=window.ledgerFixture={requests:[],revoked:false,changed:false};
- const tables={profiles:[profile],communities:[community],memberships:[{community_id:community.id,user_id:profile.id,role:'member'}]};
+ const second={id:'${reviewer}',display_name:'Fixture reviewer',handle:'fixture-reviewer'};
+ const fixture=window.ledgerFixture={requests:[],revoked:false,changed:false,records:[]};
+ let actor=profile,changedAuth;
+ const tables={profiles:[profile,second],communities:[community],memberships:[
+  {community_id:community.id,user_id:profile.id,role:'@fixture-role@'},
+  {community_id:community.id,user_id:second.id,role:'moderator'}
+ ]};
+ const current=()=>({user:{id:actor.id}});
+ fixture.switchReviewer=()=>{actor=second;changedAuth('SIGNED_IN',current())};
  function from(table){
   let single=false;
   const filters=[];
@@ -26,8 +34,24 @@ const sdk=`
   return query;
  }
  window.supabase={createClient:()=>({
-  auth:{getSession:async()=>({data:{session:{user:{id:profile.id}}}}),onAuthStateChange(){}},from,
+  auth:{getSession:async()=>({data:{session:current()}}),onAuthStateChange(fn){changedAuth=fn}},from,
   async rpc(name,args){
+   if(name==='read_external_reconciliations')return {data:fixture.records,error:null};
+   if(name==='submit_external_reconciliation'){
+    if(!fixture.records.length){
+     const observed=args.p_observed_cash_cents;
+     fixture.records.push({id:'42000000-0000-4000-8000-000000000004',startDate:args.p_start_date,endDate:args.p_end_date,
+      evidenceSha256:args.p_evidence_sha256,recordedCents:'10001',observedCents:observed,
+      differenceCents:(10001n-BigInt(observed)).toString(),submittedBy:actor.id,submittedAt:'2026-07-01T00:00:00Z'});
+    }
+    return {data:fixture.records[0].id,error:null};
+   }
+   if(name==='review_external_reconciliation'){
+    fixture.records[0].outcome=args.p_outcome;
+    fixture.records[0].reviewedBy=actor.id;
+    fixture.records[0].reviewedAt='2026-07-01T23:00:00Z';
+    return {data:null,error:null};
+   }
    if(name!=='read_external_journal_statement')return {data:{items:[],next:null},error:null};
    fixture.requests.push(args);
    if(fixture.revoked)return {error:{message:'Private journal membership required',code:'42501'}};
@@ -48,11 +72,11 @@ const sdk=`
 `;
 const browser=await launchBrowser();
 
-async function fixturePage(enabled,viewport){
+async function fixturePage(enabled,viewport,role='member'){
  const page=await browser.newPage({viewport});
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
-  if(url.pathname.endsWith('/supabase.min.js'))return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname.endsWith('/supabase.min.js'))return route.fulfill({contentType:'text/javascript',body:sdk.replace('@fixture-role@',role)});
   if(url.pathname.endsWith('/config.js'))return route.fulfill({contentType:'text/javascript',body:
    `window.COMMON_CONFIG={supabaseUrl:'https://fixture.invalid',supabaseAnonKey:'fixture',communityBackendReady:true,externalLedgerEnabled:${enabled}};`
   });
@@ -61,13 +85,14 @@ async function fixturePage(enabled,viewport){
   return route.abort();
  });
  await page.goto(new URL('live/',base).href);
- const circles=page.locator('button[data-tab="groups"]:visible').first();
- await circles.click();
- const group=page.locator(`button[data-act="open-group"][data-id="${circle}"]:visible`).first();
- await group.click();
+ await openJournal(page);
+ return page;
+}
+async function openJournal(page){
+ await page.locator('button[data-tab="groups"]:visible').first().click();
+ await page.locator(`button[data-act="open-group"][data-id="${circle}"]:visible`).first().click();
  await page.getByRole('button',{name:'Capital & treasury'}).click();
  await page.getByRole('button',{name:'External journal'}).click();
- return page;
 }
 
 try{
@@ -115,5 +140,29 @@ try{
  await exportButton.click();
  await page.getByText('Private journal membership required').waitFor();
  assert.deepEqual(errors,[]);
- console.log('PASS gated journal statement, exact comparison, mobile export and reauthorization');
+ assert.equal(await page.getByRole('heading',{name:'Recent reconciliation reviews'}).count(),0);
+ await page.close();
+
+ const recordkeeper=await fixturePage(true,{width:390,height:844},'owner');
+ await recordkeeper.getByRole('heading',{name:'Recent reconciliation reviews'}).waitFor();
+ await recordkeeper.getByRole('button',{name:'Prepare statement'}).click();
+ await recordkeeper.getByLabel('Observed closing cash (USD)').fill('100.01');
+ await recordkeeper.getByRole('button',{name:'Compare closing cash'}).click();
+ const record=recordkeeper.getByRole('button',{name:'Record for independent review'});
+ await record.click();
+ await recordkeeper.getByText('Awaiting independent review',{exact:true}).waitFor();
+ assert.equal(await recordkeeper.getByRole('button',{name:'Approve matching comparison'}).count(),0);
+ await record.click();
+ await recordkeeper.getByText('Awaiting independent review',{exact:true}).waitFor();
+ assert.equal(await recordkeeper.evaluate(()=>ledgerFixture.records.length),1);
+ await recordkeeper.evaluate(()=>ledgerFixture.switchReviewer());
+ await openJournal(recordkeeper);
+ const approve=recordkeeper.getByRole('button',{name:'Approve matching comparison'});
+ recordkeeper.once('dialog',dialog=>dialog.accept());
+ await approve.click();
+ await recordkeeper.getByText('Approved snapshot',{exact:true}).waitFor();
+ await recordkeeper.getByText(/Fixture reviewer · 2026-07-01/).waitFor();
+ assert.equal(await approve.count(),0);
+ assert.equal(await recordkeeper.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ console.log('PASS gated journal statements, exact comparison, mobile export, recordkeeper attribution and independent review');
 }finally{await browser.close();}

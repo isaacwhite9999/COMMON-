@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = "96400000-0000-4000-8000-000000000001"
 CIRCLE = "96500000-0000-4000-8000-000000000001"
+REVIEWERS = ("96410000-0000-4000-8000-000000000002", "96420000-0000-4000-8000-000000000003")
 LINES = [{"account": "cash", "side": "debit", "cents": 12345},
          {"account": "capital", "side": "credit", "cents": 12345}]
 REVERSAL = [{"account": line["account"], "side": "credit" if line["side"] == "debit" else "debit",
@@ -56,6 +57,11 @@ def main():
                 insert into public.communities(id, slug, name, category, visibility, created_by)
                 values (%s,'recovery-fixture','Disposable recovery fixture','markets','private',%s)
             """, (CIRCLE, OWNER))
+            for index, reviewer in enumerate(REVIEWERS):
+                db.execute("insert into auth.users(id,email) values (%s,%s)", (reviewer, f"reviewer-{index}@example.test"))
+                db.execute("""
+                    insert into public.memberships(community_id,user_id,role) values(%s,%s,'moderator')
+                """, (CIRCLE, reviewer))
 
         def insert_journal(db, reference, lines, original):
             return db.execute("""
@@ -97,6 +103,55 @@ def main():
                 group by line->>'account'
             """).fetchall() == [(0,), (0,)]
 
+        def run_recordkeeper(actor, query, params):
+            with connect() as db:
+                with db.transaction():
+                    db.execute("set local role authenticated")
+                    db.execute("select set_config('request.jwt.claim.sub',%s,true)", (actor,))
+                    return db.execute(query, params).fetchone()[0]
+
+        def race_reconciliation():
+            fingerprint = run_recordkeeper(OWNER, """
+                select public.read_external_journal_statement(%s,current_date,current_date)->>'evidenceSha256'
+            """, (CIRCLE,))
+
+            barrier = Barrier(2)
+
+            def submit(_):
+                barrier.wait(timeout=5)
+                return run_recordkeeper(OWNER, """
+                    select public.submit_external_reconciliation(%s,current_date,current_date,%s,'0')
+                """, (CIRCLE, fingerprint))
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                submissions = set(pool.map(submit, (1, 2)))
+            assert len(submissions) == 1 and None not in submissions, submissions
+            reconciliation = submissions.pop()
+            barrier = Barrier(2)
+
+            def approve(actor):
+                barrier.wait(timeout=5)
+                try:
+                    run_recordkeeper(actor, "select public.review_external_reconciliation(%s,%s,'approved')",
+                                     (CIRCLE, reconciliation))
+                except psycopg.errors.UniqueViolation:
+                    return None
+                return actor
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                reviews = [reviewer for reviewer in pool.map(approve, REVIEWERS) if reviewer is not None]
+            assert len(reviews) == 1, reviews
+            return reconciliation, reviews[0]
+
+        def check_reconciliation(db, reconciliation, reviewer):
+            report = db.execute("""
+                select recorded_cash_cents::text,observed_cash_cents::text,outcome,reviewed_by::text
+                from public.circle_external_reconciliations r join public.circle_external_reconciliation_reviews v
+                on r.id=v.reconciliation_id where r.id=%s
+            """, (reconciliation,)).fetchall()
+            assert report == [("0", "0", "approved", reviewer)], report
+            assert db.execute("select count(*) from public.circle_external_reconciliations").fetchone() == (1,)
+
         command("initdb", "-D", data, "-U", getuser(), "--no-locale", "-E", "UTF8", "-A", "trust")
         start(data)
         running = data
@@ -105,12 +160,14 @@ def main():
                 initialize(db)
             entry = race_journal("bank-close-fixture", LINES)
             race_journal("reversal-fixture", REVERSAL, entry, distinct_references=True)
+            reconciliation, reviewer = race_reconciliation()
             with connect() as db:
                 check_journal(db)
+                check_reconciliation(db, reconciliation, reviewer)
                 job = db.execute("select common_jobs.enqueue('backtest',%s,'recover-1','{}')", (OWNER,)).fetchone()[0]
                 acquired = db.execute("select id, lease_token from common_jobs.claim('backtest',5)").fetchone()
                 assert acquired[0] == job
-            print("PASS concurrent duplicate reference, single reversal, exact balancing and abandoned claim")
+            print("PASS concurrent journal duplicate, reversal, reconciliation submission and independent review")
 
             stop(data)
             running = None
@@ -130,6 +187,7 @@ def main():
             running = data
             with connect() as db:
                 check_journal(db)
+                check_reconciliation(db, reconciliation, reviewer)
             print("PASS crash recovery preserved committed rows and rolled back an interrupted transaction")
 
             stop(data)
@@ -138,6 +196,7 @@ def main():
             running = backup
             with connect() as db:
                 check_journal(db)
+                check_reconciliation(db, reconciliation, reviewer)
                 deadline = monotonic() + 7
                 while not db.execute("select common_jobs.reap_expired('backtest')").fetchone()[0]:
                     assert monotonic() < deadline, "Worker lease did not expire"
