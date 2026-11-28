@@ -2,13 +2,13 @@
 
 Original audit baseline `aa0f89a` (design branch including integration), plus the messaging and Python control corrections in this audit. This is a source and disposable-test audit. Hosted identity, staging integrations, actual provider credentials, assistive technology, and live money were outside the verification environment.
 
-**Candidate granular totals** 82 verified, 3 unverified, 174 partial, 170 missing, 0 broken, 21 external gate.
+**Candidate granular totals** 92 verified, 3 unverified, 173 partial, 161 missing, 0 broken, 21 external gate.
 
 Verified = fully implemented and verified within the stated feature scope. Unverified = implemented but unverified. Partial = partially implemented. Missing = no matching working path found in the inspected domain. Broken = an existing path demonstrably fails. External gate = blocked by an external dependency or regulatory requirement. A prerequisite or numerical engine alone does not establish feature acceptance.
 
 ## Implementation candidate
 
-The candidate branch `codex/common-department-build` starts at the verified Canvas PR #30 head `3841d92`, which contains the previous departmental candidate and its preceding PR heads. The original 450 requirements remain individually traceable below. Canvas progress is recorded separately in the [Canvas checklist](CANVAS_ACCEPTANCE.md).
+The candidate branch `codex/common-core-engines` starts from PR #38 plus the compatible read-only queue observability work in PR #39 at `9b74ab9`. The 450 original rows and separate [Canvas checklist](CANVAS_ACCEPTANCE.md) record the verified scope and remaining limitations of the integrated engine changes.
 
 **Verification boundary.** Chromium exercised local workspace persistence and actual Pyodide. Member-facing browser tests used controlled service fixtures. PostgreSQL permissions and invariants were tested independently on disposable databases. No hosted migration, live provider call, actual financial operation or production deployment was performed.
 
@@ -63,6 +63,14 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 
 - **OPS2** [Operator role and queue snapshot](../supabase/migrations/20261128044622_durable_queue_health_snapshot.sql), [operator command](../scripts/queue_health.py), [queue authorization and query-plan tests](../tests/pg_jobs_integration.py)
 
+- **A5** [Typed evidence tool](../supabase/functions/common-research-agent/evidence-tool.ts), [approval SQL and receipt fixtures](../tests/pg_project_assistant_runs_smoke.sql), [Chromium consent flow](../tests/project-assistant-browser.test.mjs)
+- **Q2** [Multi-asset engine](workspace/strategy.js), [numeric and chronology fixtures](../tests/workspace-strategy.test.cjs), [worker and Canvas handoff browser journey](../tests/workspace-browser.test.mjs)
+- **F3** [Bookmark policies and cap](../tests/pg_discussion_bookmarks_smoke.sql), [account bookmark and device adoption browser journey](../tests/discussion-feed-browser.test.mjs)
+- **G3** [Charter and polling contract](CIRCLE_GOVERNANCE_RULES.md), [snapshot SQL](../tests/pg_circle_governance_rules_smoke.sql), [charter Chromium journey](../tests/circle-governance-browser.test.mjs)
+- **FIN3** [Gated reconciliation service](../supabase/schema-drafts/external-journal.sql), [role and cents fixtures](../tests/pg_external_journal_smoke.sql), [competing reviewer and restore drill](../tests/recovery-drill.py), [Chromium workflow](../tests/capital-statement-browser.test.mjs)
+
+- **MSG5** [Delivery and cursor SQL](../supabase/migrations/20261128164945_direct_conversation_delivery.sql), [unread and authorization fixtures](../tests/pg_direct_conversation_smoke.sql), [concurrent insert ordering](../tests/pg_dm_delivery_concurrency.py), [Chromium conversation journey](../tests/research-journey.test.mjs)
+
 ## Individual requirements
 
 ### Quant
@@ -86,11 +94,11 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | QUANT-015 | Financial modeling specialist | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
 | QUANT-016 | Data retrieval specialist | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
 | QUANT-017 | Independent verification specialist | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
-| QUANT-018 | Structured tool definitions | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
-| QUANT-019 | Per-tool permission controls | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
+| QUANT-018 | Structured tool definitions | Partial | A5 | One typed, read-only tool verifies selected saved backtest evidence. A general registry and model-directed tool invocation remain open. |
+| QUANT-019 | Per-tool permission controls | Partial | A5 | Separate tool consent, project-owner checks and scoped reads gate the selected saved experiment. Broader resource and tool permissions remain open. |
 | QUANT-020 | Explicit execution approvals | Partial | A4 | Members approve one immutable planning run and its evidence before the gated request. Executable-tool and delegated approval flows remain open. |
 | QUANT-021 | Streaming responses | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
-| QUANT-022 | Tool execution traces | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
+| QUANT-022 | Tool execution traces | Partial | A5 | A durable attempt receipt records the typed evidence verdict and fingerprint. Full append-only per-step trace history remains open. |
 | QUANT-023 | Durable long-running sessions | Partial | A4 | Planning intent, attempts and successful results persist in private project records. Independent workers and long-running multi-step orchestration remain open. |
 | QUANT-024 | Pause and resume | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
 | QUANT-025 | Cancel active job | Partial | A4 | Cancellation fences late planning results. Hosted provider interruption and cancellation across background compute jobs remain open. |
@@ -101,7 +109,7 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | QUANT-030 | Context compaction | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
 | QUANT-031 | Model selection | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
 | QUANT-032 | Token and cost usage accounting | Missing | A | One-shot assist and local desk; no matching agent/session/tool pipeline |
-| QUANT-033 | Citations and uncertainty | Partial | A | Prompt-based drafting/review or local notes/history exist; scoped orchestration and verification are absent. |
+| QUANT-033 | Citations and uncertainty | Partial | A5 | Saved evidence comes with a deterministic metadata validation receipt and project provenance. Independent numerical recomputation and validated model citations remain open. |
 | QUANT-034 | Bounded retries and failure recovery | Partial | A4 | Planning uses a two-attempt ceiling, lease expiry, version checks and explicit reapproval. Automatic worker recovery and broader retry policies remain open. |
 | QUANT-035 | Project creation | Verified | I | Local project/file operations and revisions implemented; model/editor and workspace browser passed. |
 | QUANT-036 | Project list and search | Verified | I1 | Workspace library filters by name and notes and distinguishes active and archived projects. |
@@ -179,23 +187,23 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | QUANT-108 | Buy and hold benchmark | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-109 | Custom Python strategies | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-110 | Trading-language support where permitted | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-111 | Event-driven backtest engine | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-112 | Multi-asset backtests | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
+| QUANT-111 | Event-driven backtest engine | Partial | Q2 | The event loop schedules signals and fills at subsequent aligned daily closes. Intraday events, general strategy plugins and execution venue modeling remain open. |
+| QUANT-112 | Multi-asset backtests | Verified | Q2 | Project runs simulate two to six aligned historical series in a shared cash account, compare an equal-weight benchmark and save provenance. |
 | QUANT-113 | Intraday backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
 | QUANT-114 | Options backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
 | QUANT-115 | Futures backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-116 | Transaction commissions | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
-| QUANT-117 | Slippage | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
+| QUANT-116 | Transaction commissions | Verified | Q2 | Numeric fixtures and saved reports verify per-side basis-point commissions affect fills and cash. |
+| QUANT-117 | Slippage | Verified | Q2 | Model applies adverse basis-point slippage on each side, with separate assumptions and reported costs. Volume and market-impact-derived slippage remain separate. |
 | QUANT-118 | Market impact assumptions | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
 | QUANT-119 | Liquidity and volume constraints | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-120 | Stop-loss and target rules | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-121 | Position sizing | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
+| QUANT-120 | Stop-loss and target rules | Verified | Q2 | Optional stop and profit target signals use observed close, execute at next common close and record the fill reason. No intrabar stop claim. |
+| QUANT-121 | Position sizing | Verified | Q2 | Entries use a bounded fraction of prior equity, rescaling simultaneous entries to available cash. No borrowing or commitment of actual assets. |
 | QUANT-122 | Leverage and margin accounting | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-123 | Signal versus execution timing | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
-| QUANT-124 | Trade logs | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
+| QUANT-123 | Signal versus execution timing | Verified | Q2 | Numeric and Chromium fixtures verify common-close signals predate their executed fills. |
+| QUANT-124 | Trade logs | Verified | Q2 | Project reports show selected fills, date, reason, costs and cash, and retain the bounded trade log in JSON. |
 | QUANT-125 | Performance attribution | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
-| QUANT-126 | Benchmark comparison | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
-| QUANT-127 | Run comparisons and reproducibility | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
+| QUANT-126 | Benchmark comparison | Verified | Q2 | Equal-weight benchmark uses the aligned holdout and the declared commission and slippage assumptions. |
+| QUANT-127 | Run comparisons and reproducibility | Partial | Q2 | Run JSON persists source digests, assumptions, engine version and aligned results and links equity to Canvas. Cross-run comparisons for this engine remain open. |
 | QUANT-128 | Chronological train/test split | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-129 | Walk-forward optimization | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-130 | Parameter grid sweeps | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
@@ -334,7 +342,7 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | SOCIAL-045 | Threaded replies | Partial | F | Single-level discussion replies or author update policy present; full reply threading or edit UI absent. |
 | SOCIAL-046 | Reposts | Missing | F | Circle discussion, likes, local bookmarks and summary handoff; no matching publishing workflow |
 | SOCIAL-047 | Quote posts | Missing | F | Circle discussion, likes, local bookmarks and summary handoff; no matching publishing workflow |
-| SOCIAL-048 | Persistent bookmarks | Partial | F | Existing feed, opinions, summaries, likes or local drafts cover a subset; richer/persistent publication contract absent. |
+| SOCIAL-048 | Persistent bookmarks | Verified | F3 | Account bookmarks support persistence, scoped feed reads, removal and explicit adoption of visible device bookmarks. SQL checks isolation, hard bounds and revocation. |
 | SOCIAL-049 | Mentions | Missing | F | Circle discussion, likes, local bookmarks and summary handoff; no matching publishing workflow |
 | SOCIAL-050 | Hashtags and ticker tags | Missing | F | Circle discussion, likes, local bookmarks and summary handoff; no matching publishing workflow |
 | SOCIAL-051 | Post editing | Partial | F | Single-level discussion replies or author update policy present; full reply threading or edit UI absent. |
@@ -367,7 +375,7 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | SOCIAL-078 | Activity audit | Partial | S | Current fixed-role directory, mandate or audit behavior covers a subset of the requirement. |
 | SOCIAL-079 | Archive and restore | Missing | S | Public/private circles and fixed roles; no matching membership or administration workflow |
 | SOCIAL-080 | Direct messages | Verified | MSG | Scoped one-to-one read/send policies tested; browser fixture verifies manual retrieval and preserves unsent text. |
-| SOCIAL-081 | Realtime messaging | Partial | MSG | Manual refresh added; no scoped subscription, reconnect catch-up or realtime delivery. |
+| SOCIAL-081 | Realtime messaging | Partial | MSG5 | Scoped visible-tab direct conversation polling seeks from a durable sequence and revalidates current access. Hosted push/subscriptions, circle delivery and production latency remain open. |
 | SOCIAL-082 | Group DMs | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
 | SOCIAL-083 | Message replies | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
 | SOCIAL-084 | Reactions | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
@@ -380,7 +388,7 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | SOCIAL-091 | Edit messages | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
 | SOCIAL-092 | Delete messages | Verified | MSG2 | Authors can delete direct messages they sent and their own circle messages. Current circle moderators can delete within their circle. Authorized deletions hide content from participant reads. Browser and role tests cover cancel, retry, draft retention and inaccessible tombstones. |
 | SOCIAL-093 | Archive conversations | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
-| SOCIAL-094 | Unread counts | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
+| SOCIAL-094 | Unread counts | Partial | MSG5 | Direct conversations expose recipient-owned counts and a monotonic read cursor. Circle and complete historic-directory counts remain open. |
 | SOCIAL-095 | Notification preferences | Partial | MSG3 | Members control in-app direct-message and connection-event notifications. Broader categories and other delivery channels remain open. |
 | SOCIAL-096 | Push notifications | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
 | SOCIAL-097 | Email notifications | Missing | MSG | Scoped group chat and opt-in one-to-one DMs; no matching communications workflow |
@@ -408,10 +416,10 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | SOCIAL-119 | Proposal amendments | Missing | G | Nonbinding opinions and scenario rules; no matching governance workflow |
 | SOCIAL-120 | Due diligence | Partial | G2 | Memos record diligence sources, risks and unresolved questions. Diligence assignments, evidence verification and revisions remain open. |
 | SOCIAL-121 | Investment memo approvals | Partial | G2 | Authorized independent moderators can record nonbinding readiness or requested changes. Committee and binding approval remain open. |
-| SOCIAL-122 | Versioned charters | Missing | G | Nonbinding opinions and scenario rules; no matching governance workflow |
-| SOCIAL-123 | Voter eligibility snapshots | Missing | G | Nonbinding opinions and scenario rules; no matching governance workflow |
-| SOCIAL-124 | Quorum | Partial | G | Educational poll, scenario assumptions, ownership research or simulation covers a subset; binding lifecycle absent. |
-| SOCIAL-125 | Voting thresholds | Partial | G | Educational poll, scenario assumptions, ownership research or simulation covers a subset; binding lifecycle absent. |
+| SOCIAL-122 | Versioned charters | Verified | G3 | Private circle owners append immutable charter versions with stale-write protection, and members can read version history. |
+| SOCIAL-123 | Voter eligibility snapshots | Verified | G3 | The database captures eligible members and charter version at poll creation; late members cannot vote and revoked members lose access. |
+| SOCIAL-124 | Quorum | Verified | G3 | Nonbinding poll quorum uses the frozen roster and integer rounding. Abstentions count toward quorum. |
+| SOCIAL-125 | Voting thresholds | Verified | G3 | Nonbinding support threshold uses the frozen charter and directional votes; all-abstain cases cannot pass. |
 | SOCIAL-126 | Conflict disclosures | Partial | G2 | Memos require a conflict disclosure and reviewers attest independently. Formal conflict registers and policy enforcement remain open. |
 | SOCIAL-127 | Abstention | Verified | G | Nonbinding member poll flow and abstention verified by research journey and handoff SQL tests. |
 | SOCIAL-128 | Binding approval only with legal authority | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
@@ -430,7 +438,7 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | SOCIAL-141 | Withdrawal intents | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
 | SOCIAL-142 | Recurring contribution intents | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
 | SOCIAL-143 | Pooled treasury | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
-| SOCIAL-144 | Reconciliation | Partial | FIN2 | Compare reported closing cash to a manually supplied external balance in exact minor units. Provider-signed reconciliation and exception lifecycle remain open. |
+| SOCIAL-144 | Reconciliation | Partial | FIN3 | Gated journal supports exact cash matching, immutable reconciliation submissions and stale-checked decisions. Verified provider statements and discrepancy lifecycle remain open. |
 | SOCIAL-145 | Exact double-entry ledger | Partial | FIN2 | Gated journal statements reproduce exact double-entry opening, movement and closing calculations with reversal evidence. Financial activation and full entity accounting remain open. |
 | SOCIAL-146 | Verified provider events | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
 | SOCIAL-147 | Member ownership accounting | Missing | FIN | Gated external journal and simulation; no matching regulated accounting workflow |
@@ -444,8 +452,8 @@ The candidate branch `codex/common-department-build` starts at the verified Canv
 | SOCIAL-155 | Bank and broker connectivity | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
 | SOCIAL-156 | Settlement tracking | Missing | FIN | Gated external journal and simulation; no matching regulated accounting workflow |
 | SOCIAL-157 | Financial disputes | Missing | FIN | Gated external journal and simulation; no matching regulated accounting workflow |
-| SOCIAL-158 | Concurrent transaction protection | Partial | FIN | Journal draft and disabled financial dispatch/front-end gates; full provider reconciliation, integrity and activation controls absent. |
-| SOCIAL-159 | Independent financial approval | Missing | FIN | Gated external journal and simulation; no matching regulated accounting workflow |
+| SOCIAL-158 | Concurrent transaction protection | Partial | FIN3 | Concurrent review and replay tests verify one immutable resolution, including cold restore. Provider operations, transfers and settlements remain gated. |
+| SOCIAL-159 | Independent financial approval | Partial | FIN3 | A current authorized reviewer distinct from the submitter can record a reconciliation decision after fresh evidence validation. Broader financial approval types and live activation remain open. |
 | SOCIAL-160 | Read-only holdings provenance and consent | External gate | FIN | Legal/provider approval and operational controls required for live use; implementation and staged verification also remain. |
 | SOCIAL-161 | Live activation gates for custody and transactions | Partial | FIN | Journal draft and disabled financial dispatch/front-end gates; full provider reconciliation, integrity and activation controls absent. |
 | SOCIAL-162 | Member reporting | Partial | MOD | Existing reporting/rules/consent cover limited scope; broader controls and operational coverage absent. |

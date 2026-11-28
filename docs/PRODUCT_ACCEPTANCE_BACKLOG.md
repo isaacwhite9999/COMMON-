@@ -30,7 +30,7 @@ The [independent acceptance audit](INDEPENDENT_ACCEPTANCE_AUDIT.md) cross-refere
 - [ ] Q01.01 **Partial / implemented in branch** — Authenticated, opt-in research assistant; six modes (review/explain/plan/code/fundamentals/risk), bounded server quota and provider gate
 - [ ] Q01.02 **Partial / implemented in branch** — Device-local and private project-scoped assistant templates, explicitly selected research notes and saved analysis history
 - [ ] Q01.03 **Partial / implemented in branch** — Gated goal-based plans can resume from explicit, bounded private saved turns. Durable execution sessions, full conversational context and compaction remain open.
-- [ ] Q01.04 **Remaining** — Plan/tool/execute/observe/validate state machine with bounded retries, debugging and code corrections
+- [ ] Q01.04 **Partial / implemented in branch** — Gated planning can verify approved saved backtest evidence and retain a deterministic receipt. Broader tool execution, debugging and corrections remain open.
 - [ ] Q01.05 **Remaining** — Fundamental, technical, quant, portfolio, macro, SEC, risk, modeling, data retrieval and verification agents
 - [ ] Q01.06 **Remaining** — Multi-agent orchestration, streaming responses, tool traces, model selection and cost tracking
 - [ ] Q01.07 **Partial / implemented in branch** — Private planning runs with reviewed evidence, versioned approval, expiry, retry and cancellation fencing. Long-running workers and broader job controls remain open.
@@ -65,8 +65,8 @@ Q04.01 browser metadata, source isolation, and upgrade evidence are recorded in 
 
 - [ ] Q05.01 **Partial / implemented in branch** — Chronological SMA/buy-hold backtest, fee modeling, benchmark, holdout reports, trade logs and comparison
 - [ ] Q05.02 **Partial / implemented in branch** — Seeded block bootstrap, bounded walk-forward parameter sweep, OOS folds, training-only selection, regime diagnostics and source hashes
-- [ ] Q05.03 **Remaining** — Custom Python strategies, Pine-compatible tooling only where permitted, event-driven multi-asset/intraday/options/futures backtests
-- [ ] Q05.04 **Remaining** — Execution assumptions, slippage, market impact, liquidity, stops/targets, sizing, leverage, margin and attribution
+- [ ] Q05.03 **Partial / implemented in branch** — Worker-based shared-cash multi-asset daily SMA backtesting with report reuse in Canvas. Custom strategy language, intraday and derivatives engines remain open.
+- [ ] Q05.04 **Partial / implemented in branch** — Delayed fills, per-side commission and slippage, close-based stop and target, cash sizing and benchmark comparison. Leverage, margin, liquidity and attributable market impact remain open.
 - [ ] Q05.05 **Remaining** — Regime-conditioned simulations, sensitivity and stability, cross-validation, overfit and multiple-testing corrections, significance, survivorship and lookahead audits, independent reproduction
 - [ ] Q05.06 **Remaining** — Prop-firm scenario rules and pass probabilities, order flow, volume profile, footprint, bid/ask imbalance, CVD, heatmaps and session analysis on eligible data
 
@@ -90,7 +90,7 @@ Q04.01 browser metadata, source isolation, and upgrade evidence are recorded in 
 ### S02 — Social publishing and education (workstream 07)
 
 - [ ] S02.01 **Partial / implemented in branch** — Member/community research feed, public discovery, likes, replies, local bookmarks, shared research projects
-- [ ] S02.02 **Partial / implemented in branch** — Chronological Following feed with cursor pagination. Filters and ranking controls, real persistent bookmarks, mentions, hashtags/tickers, reposts/quotes, nested replies and editing/revisions remain open.
+- [ ] S02.02 **Partial / implemented in branch** — Chronological Following feed with cursor pagination and account-backed discussion bookmarks. Ranking, mentions, tags, reposts, nested replies and editing/revisions remain open.
 - [ ] S02.03 **Partial / implemented in branch** — One versioned discussion draft per account with explicit sync and conflict review. Multiple drafts, attachments, scheduled publishing and richer publication surfaces remain open.
 - [ ] S02.04 **Remaining** — Collaborative workspaces, shared files/notebooks, contributor permissions, assignments, peer review, evidence versioning, publication approval and reusable strategies
 - [ ] S02.05 **Partial / implemented in branch** — Financial lessons, scored exercises, private progress, and a contextual financial glossary within Studio. More educational surfaces remain open.
@@ -110,8 +110,8 @@ Q04.01 browser metadata, source isolation, and upgrade evidence are recorded in 
 - [ ] S04.02 **Partial / implemented in branch** — Circle capital scenario planner with acquisition budget/reserves/costs/stress/quorum illustration; educational only
 - [ ] S04.03 **Partial / implemented in branch** — Gated external journal, exact reversals and aggregate period statements with manual closing-cash comparison. Provider-verified balances and financial activation remain open.
 - [ ] S04.04 **Partial / implemented in branch** — Private proposal memoranda record diligence, risks and disclosures. Legal entity onboarding, committee design, ownership rights and memo amendments remain open.
-- [ ] S04.05 **Partial / implemented in branch** — Independent nonbinding review, conflict attestation and proposal history. Quorum, approval thresholds, binding authority and execution auditing remain open.
-- [ ] S04.06 **Remaining** — Member capital accounts, provider-neutral deposit/withdrawal/recurring contribution intents, pooled treasury, immutable double-entry ledger, verified idempotent webhooks and reconciliations
+- [ ] S04.05 **Partial / implemented in branch** — Independent nonbinding review, private-circle charter versions, frozen voter eligibility, quorum and support thresholds. Committee voting, binding authority and execution auditing remain open.
+- [ ] S04.06 **Partial / implemented in branch** — Gated journal reconciliation submissions and independently reviewed immutable decisions. Provider-verified reconciliation, member ownership accounts and financial operations remain open.
 - [ ] S04.07 **Remaining** — Authorized brokerage orders, position and settlement tracking, NAV, distributions, redemptions/exits, fees, statements, tax records and disputes
 - [ ] S04.08 **External activation gate** — Live money movement, custody, investment offers and securities execution: requires approved legal structure, authorized financial partners and operational controls; no live activation before gates
 
