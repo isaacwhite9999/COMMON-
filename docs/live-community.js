@@ -13,7 +13,7 @@ const icons={
  home:'⌂',groups:'◎',chat:'◉',ownership:'◇',invest:'↗',studio:'⌇',agent:'◇',money:'\u0024',learn:'?',profile:'◍',add:'＋',safety:'⚑',notifications:'◈'
 };
 let blockedMembers=[],deviceBookmarks=[],memberDetail=null,profileSection='identity',memberDirectory=[],mobileMore=false;let agentOutput=null,agentInput='',agentMode='review',agentSending=false,agentDeskTab='analysis',agentDesk=CommonAgentDesk.initial(),agentDeskOwner=null,agentLastRequest=null;let client=null,session=null,profile=null,groups=[],memberships=[],proposals=[],projects=[],watches=[],people={},messages=[],dm=[],selectedGroup=null,selectedPeer=null,view='home',busy=false,search='',error='',info='',pendingInvite=null,memberPoll=[],pollSelection=null,lastAuthView='signin',recovering=false,moderationCases=[],moderationAppeals=[],accountRestrictions=[],googleProviderStatus='checking';
-const capitalDrafts=new Map();let capitalTab='overview';let ledgerRows=[],ledgerCircle=null,ledgerError='',ledgerLoading=false;let decisionDetail=null,pollRows=[],pollOwn=null,governanceMemo=null,pollRule=null,circleCharters=null;let ledgerStatement=null;
+const capitalDrafts=new Map();let capitalTab='overview';let ledgerRows=[],ledgerCircle=null,ledgerError='',ledgerLoading=false;let decisionDetail=null,pollRows=[],pollOwn=null,governanceMemo=null,pollRule=null,circleCharters=null;let ledgerStatement=null,ledgerReviewState=null;
 const state={directory:'mine',feed:'mine',groupTab:'posts',comments:null,composer:false,groupCreate:false,projectCreate:false,proposalCreate:false,inviteToken:null,showMembers:false};
 let researchReview=null,pollDraft=null,composerDraft=null;
 let messagePrivacy=null,messageRecipients=null;
@@ -338,6 +338,52 @@ async function requestExternalStatement(context,period){
  }));
  return CommonLedger.statementTotals(result,{...context,...period});
 }
+function externalReviewContext(){
+ const context=externalStatementContext();
+ if(!own(context.circleId))throw Error('Private recordkeeper access required.');
+ return context;
+}
+async function loadExternalReconciliations(){
+ if(config.externalLedgerEnabled!==true||!own(selectedGroup)||groupById(selectedGroup)?.visibility!=='private')return;
+ const context=externalReviewContext(),request={...context,records:[],error:'',loading:true};
+ ledgerReviewState=request;
+ try{
+  const records=await call(client.rpc('read_external_reconciliations',{p_circle_id:context.circleId}));
+  if(!Array.isArray(records))throw Error('Invalid reconciliation response.');
+  request.records=records;
+ }catch{
+  request.error='Recent reconciliations could not be loaded. Check your access and retry.';
+ }finally{
+  request.loading=false;
+  if(!sameStatementContext(context)||!own(context.circleId)){
+   if(ledgerReviewState===request)ledgerReviewState=null;
+  }
+ }
+}
+function externalReconciliationHistory(g){
+ if(!own(g.id))return '';
+ const viewState=ledgerReviewState?.circleId===g.id&&ledgerReviewState.userId===session?.user?.id?ledgerReviewState:null;
+ const rows=(viewState?.records||[]).map(record=>{
+  const decision=record.outcome==='approved'?'Approved snapshot':record.outcome==='needs_correction'?'Returned for correction':'Awaiting independent review';
+  const controls=!record.outcome&&record.submittedBy!==session?.user?.id?
+   '<div class="row">'+(record.differenceCents==='0'?button('review-external-comparison','Approve matching comparison','secondary','data-id="'+e(record.id)+'" data-choice="approved"'):'')+
+   button('review-external-comparison','Return for correction','secondary','data-id="'+e(record.id)+'" data-choice="needs_correction"')+'</div>':'';
+  return '<article class="surface circle-tools"><h4>'+e(record.startDate)+' through '+e(record.endDate)+'</h4>'+
+   '<p class="pill">'+e(decision)+'</p><dl class="circle-facts">'+
+   '<dt>Journal closing cash</dt><dd>'+e(CommonLedger.money(record.recordedCents))+'</dd>'+
+   '<dt>Entered closing cash</dt><dd>'+e(CommonLedger.money(record.observedCents))+'</dd>'+
+   '<dt>Difference</dt><dd>'+e(CommonLedger.money(record.differenceCents))+'</dd>'+
+   '<dt>Submitted</dt><dd>'+e(person(record.submittedBy))+' · '+e(record.submittedAt)+'</dd>'+
+   (record.outcome?'<dt>Reviewed</dt><dd>'+e(person(record.reviewedBy))+' · '+e(record.reviewedAt)+'</dd>':'')+
+   '</dl><details><summary>Journal evidence fingerprint</summary><code>'+e(record.evidenceSha256)+'</code></details>'+
+   controls+'</article>';
+ }).join('');
+ const status=viewState?.loading?'Loading recent reconciliation reviews…':viewState?.error||(!rows?'No comparisons recorded for review.':'');
+ return '<section class="surface circle-tools journal-statement"><h3>Recent reconciliation reviews</h3>'+
+  '<p class="muted small">The latest 20 submissions in this circle are visible to current recordkeepers. Approval attests to matching book figures for the recorded evidence snapshot. It grants no authority to move funds.</p>'+
+  button('refresh-external-reviews','Refresh reviews','secondary')+
+  (status?'<p role="status">'+e(status)+'</p>':'')+rows+'</section>';
+}
 function externalStatement(g){
  const L=CommonLedger;
  const selected=ledgerStatement?.circleId===g.id&&ledgerStatement.userId===session?.user?.id?ledgerStatement:null;
@@ -358,13 +404,15 @@ function externalStatement(g){
    '</time></p><p>Journal evidence SHA-256 <code>'+e(report.evidenceSha256)+'</code></p></details>'+
    (report.evidenceCount?'<form data-form="external-statement-compare" class="stack">'+
     '<label><span class="form-label">Observed closing cash (USD)</span><input class="field" name="observed" inputmode="decimal" maxlength="22" required></label>'+
-    '<p class="muted small">Enter an aggregate amount for this period end from an independent record. Keep bank details and member identifiers out of this form. The amount stays in this view and any explicit export.</p>'+
+    '<p class="muted small">Enter an aggregate amount for this period end from an independent record. Keep bank details and member identifiers out of this form. Comparing keeps the amount in this view. Exporting or recording for review is a separate action.</p>'+
     '<button type="submit" class="button secondary">Compare closing cash</button></form>':'')+
    (comparison?'<section aria-label="Cash reconciliation result" role="status"><h5>'+ (comparison.matches?'Figures match':'Difference to investigate')+
     '</h5><dl class="circle-facts"><dt>Journal closing cash</dt><dd>'+e(L.money(comparison.recordedCents))+
     '</dd><dt>Entered closing cash</dt><dd>'+e(L.money(comparison.observedCents))+
     '</dd><dt>Journal less entered cash</dt><dd>'+e(L.money(comparison.differenceCents))+
-    '</dd></dl><p class="muted small">This comparison uses a manually entered figure. Investigate differences separately.</p></section>':'')+
+    '</dd></dl><p class="muted small">This comparison uses a manually entered figure. Investigate differences separately.</p></section>'+
+    (own(g.id)?'<p class="muted small">Recording this comparison saves both aggregate cash amounts and your account attribution for current circle recordkeepers.</p>'+
+     button('record-external-comparison','Record for independent review','secondary'):''):'')+
    button('export-journal-statement','Export statement','secondary');
  }
  return '<section class="surface circle-tools journal-statement"><h3>Period statement and cash comparison</h3>'+
@@ -386,7 +434,7 @@ function downloadExternalStatement(report,comparison){
 function externalLedger(g){const L=window.CommonLedger,notice='<div class="capital-disclosure"><strong>EXTERNAL RECORDKEEPING · NO CUSTODY</strong><p>Records describe completed activity at an independently authorized financial institution. They are member-entered and not independently reconciled, verified balances or proof of ownership. Never enter account numbers, names, credentials or payment instructions. All current members of this private circle can read these aggregate records.</p></div>';
 if(g.visibility!=='private')return notice+'<div class="empty">External recordkeeping is available only to eligible private circles.</div>';
 if(config.externalLedgerEnabled!==true)return notice+'<div class="empty"><h3>External journal not activated</h3><p>Requires the reviewed database schema and approved recordkeeping pilot. No deposits, transfers or securities orders are available.</p></div>';
-const statement=externalStatement(g);
+const statement=externalStatement(g)+externalReconciliationHistory(g);
 if(ledgerLoading||ledgerCircle!==g.id&&!ledgerError)return notice+statement+'<div class="empty">Loading journal…</div>';
 if(ledgerError)return notice+statement+'<div class="empty">'+e(ledgerError)+'<button class="button" data-act="refresh-ledger">Retry</button></div>';
 const totals=L.balances(ledgerRows),options=Object.entries(L.accounts).map(([k,v])=>'<option value="'+k+'">'+e(v)+'</option>').join(''),entries=ledgerRows.slice().reverse().map(r=>'<details class="surface circle-project"><summary><span><strong>'+e(r.source_ref)+'</strong><small>'+e(r.record_date)+' · '+e(person(r.author_id))+'</small></span><strong>'+L.money(L.validate(r.lines))+'</strong></summary><dl class="circle-facts">'+r.lines.map(l=>'<dt>'+e(L.accounts[l.account]+' / '+l.side)+'</dt><dd>'+L.money(l.cents)+'</dd>').join('')+'</dl>'+(r.reverses_id?'<p class="muted small">Reversal entry</p>':own(g.id)&&!ledgerRows.some(x=>x.reverses_id===r.id)?button('reverse-external','Reverse entry','secondary','data-id="'+r.id+'"'):'')+'</details>').join('');
@@ -1219,7 +1267,7 @@ async function init(){
   if(session?.user?.id!==next?.user?.id){
    researchReview=pollDraft=composerDraft=null;view=location.hash==='#notifications'?'notifications':privacyRequested()?'profile':'home';error=info='';
    messagePrivacy=messageRecipients=null;notificationView=null;notificationSection='all';
-   profile=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;decisionDetail=null;pollRows=[];pollOwn=null;governanceMemo=null;pollRule=null;circleCharters=null;
+   profile=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;ledgerReviewState=null;decisionDetail=null;pollRows=[];pollOwn=null;governanceMemo=null;pollRule=null;circleCharters=null;
    capitalDrafts.clear();capitalTab='overview';blockedMembers=[];deviceBookmarks=[];memberDetail=null;memberDirectory=[];
    profileSection=privacyRequested()?'privacy':'identity';connectionSection='incoming';state.feed='mine';followProfile=followList=null;mobileMore=false;agentOutput=null;agentInput='';agentMode='review';agentDeskTab='analysis';
    agentDesk=CommonAgentDesk.initial();agentDeskOwner=null;agentLastRequest=null;
@@ -1418,7 +1466,7 @@ async function dispatch(action,element){
  if(action==='auth-mode'){lastAuthView=element.dataset.mode;info=error='';render();return}
  if(action==='signout'){await client.auth.signOut();return}
  if(action==='open-groups'){selectedGroup=null;messages=[];memberPoll=[];state.inviteToken=null;view='groups';state.groupTab='posts';render();return}
- if(action==='open-group'){capitalTab='overview';decisionDetail=null;pollRows=[];pollOwn=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;selectedGroup=id;messages=[];memberPoll=[];state.inviteToken=null;state.comments=null;view='groups';state.groupTab='posts';render();return}
+ if(action==='open-group'){capitalTab='overview';decisionDetail=null;pollRows=[];pollOwn=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;ledgerReviewState=null;selectedGroup=id;messages=[];memberPoll=[];state.inviteToken=null;state.comments=null;view='groups';state.groupTab='posts';render();return}
  if(action==='join-group'){await call(client.rpc('join_public_community',{cid:id}));await refresh();return}
  if(action==='create-group'){state.groupCreate=true;render();return}
  if(action==='compose'){
@@ -1548,6 +1596,32 @@ async function dispatch(action,element){
  if(action==='poll-list'){decisionDetail=null;pollRows=[];pollOwn=null;governanceMemo=null;render();return}
  if(action==='poll-vote'){const p=proposals.find(x=>x.id===id);if(!p||p.community_id!==selectedGroup||!joined(selectedGroup))throw Error('Circle membership required');await call(client.from('proposal_votes').upsert({proposal_id:id,user_id:session.user.id,choice},{onConflict:'proposal_id,user_id'}));await loadPoll(id);status('Your nonbinding member opinion was recorded. No transaction is authorized.');return}
  if(action==='refresh-ledger'){await loadLedger();render();return}
+ if(action==='refresh-external-reviews'){externalReviewContext();await loadExternalReconciliations();render();return}
+ if(action==='record-external-comparison'){
+  const context=externalReviewContext(),selected=ledgerStatement;
+  if(selected?.userId!==context.userId||selected.circleId!==context.circleId||!selected.comparison)
+   throw Error('Prepare a cash comparison before recording it.');
+  await call(client.rpc('submit_external_reconciliation',{
+   p_circle_id:context.circleId,p_start_date:selected.report.startDate,p_end_date:selected.report.endDate,
+   p_evidence_sha256:selected.report.evidenceSha256,p_observed_cash_cents:selected.comparison.observedCents
+  }));
+  if(!sameStatementContext(context)||!own(context.circleId))return;
+  await loadExternalReconciliations();
+  if(sameStatementContext(context))status('Comparison recorded for independent review.');
+  return;
+ }
+ if(action==='review-external-comparison'){
+  const context=externalReviewContext(),choice=element.dataset.choice;
+  if(!['approved','needs_correction'].includes(choice))throw Error('Choose a reconciliation decision.');
+  const question=choice==='approved'?'Record your approval for this journal evidence snapshot?':
+   'Return this cash comparison for correction? The review stays in the audit record.';
+  if(!confirm(question))return;
+  await call(client.rpc('review_external_reconciliation',{p_circle_id:context.circleId,p_reconciliation_id:id,p_outcome:choice}));
+  if(!sameStatementContext(context)||!own(context.circleId))return;
+  await loadExternalReconciliations();
+  if(sameStatementContext(context))status('Reconciliation review recorded.');
+  return;
+ }
  if(action==='export-journal-statement'){
   const context=externalStatementContext(),selected=ledgerStatement;
   if(selected?.userId!==context.userId||selected.circleId!==context.circleId)throw Error('Prepare a statement before exporting.');
@@ -1803,7 +1877,7 @@ async function submitted(form){
  }
 }
 document.addEventListener('click',async ev=>{
- const agentTab=ev.target.closest('[data-agent-tab]');if(agentTab){agentDeskTab=agentTab.dataset.agentTab;render();return}const capital=ev.target.closest('[data-capital-tab]');if(capital){if(joined(selectedGroup)){capitalTab=capital.dataset.capitalTab;if(capitalTab==='ledger'){await loadLedger();}render()}return}const prof=ev.target.closest('[data-profile-section]');if(prof){profileSection=prof.dataset.profileSection;render();return}const nav=ev.target.closest('[data-tab]');if(nav){mobileMore=false;if(nav.dataset.tab==='studio'){location.assign(new URL('../lab/',location.href).href);return}view=nav.dataset.tab;setNotificationRoute(view);if(view==='chat')messageRecipients=null;selectedGroup=null;error=info='';render();return}
+ const agentTab=ev.target.closest('[data-agent-tab]');if(agentTab){agentDeskTab=agentTab.dataset.agentTab;render();return}const capital=ev.target.closest('[data-capital-tab]');if(capital){if(joined(selectedGroup)){capitalTab=capital.dataset.capitalTab;if(capitalTab==='ledger'){await Promise.all([loadLedger(),loadExternalReconciliations()]);}render()}return}const prof=ev.target.closest('[data-profile-section]');if(prof){profileSection=prof.dataset.profileSection;render();return}const nav=ev.target.closest('[data-tab]');if(nav){mobileMore=false;if(nav.dataset.tab==='studio'){location.assign(new URL('../lab/',location.href).href);return}view=nav.dataset.tab;setNotificationRoute(view);if(view==='chat')messageRecipients=null;selectedGroup=null;error=info='';render();return}
  const feed=ev.target.closest('[data-feed]');if(feed){state.feed=feed.dataset.feed;render();return}const dir=ev.target.closest('[data-directory]');if(dir){state.directory=dir.dataset.directory;render();return}const tab=ev.target.closest('[data-group-tab]');if(tab){state.groupTab=tab.dataset.groupTab;try{if(state.groupTab==='decisions'&&decisionDetail)await loadPoll(decisionDetail);if(state.groupTab==='chat')await loadMessages();if(state.groupTab==='members'){memberPoll=[];await loadGroupMembers();}}catch(e){handleError(e);return}render();return}
  const btn=ev.target.closest('[data-act]');if(!btn)return;
  if(busy)return;
