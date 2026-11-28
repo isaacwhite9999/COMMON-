@@ -1,13 +1,16 @@
+import type {ToolReceipt} from "./evidence-tool.ts";
+
 export type ResearchRun = {
  workspace_id: string;
  goal: string;
  evidence: string;
  lease_token: string;
+ experiment_id?: string | null;
 };
 
 export type RunBoundary = {
- claim: (id: string, owner: string, version: number) => Promise<ResearchRun | undefined>;
- finish: (id: string, owner: string, lease: string, draft: string | null, status: string | null) => Promise<boolean>;
+ claim: (id: string, owner: string, version: number, toolConsent?: boolean) => Promise<ResearchRun | undefined>;
+ finish: (id: string, owner: string, lease: string, draft: string | null, status: string | null, receipt?: ToolReceipt) => Promise<boolean>;
 };
 
 export function createRunBoundary(url: string, key: string, fetcher: typeof fetch): RunBoundary {
@@ -23,14 +26,14 @@ export function createRunBoundary(url: string, key: string, fetcher: typeof fetc
   return await response.json();
  }
  return {
-  async claim(id, owner, version) {
-   const result = await rpc("claim_research_assistant_run", { p_id: id, p_owner: owner, p_version: version });
+  async claim(id, owner, version, toolConsent) {
+   const result = await rpc("claim_research_assistant_run", { p_id: id, p_owner: owner, p_version: version, p_tool_consent: toolConsent === true });
    if (!Array.isArray(result)) throw Error("Invalid research claim");
    return result[0];
   },
-  async finish(id, owner, lease, draft, status) {
+  async finish(id, owner, lease, draft, status, receipt) {
    return await rpc("finish_research_assistant_run", {
-    p_id: id, p_owner: owner, p_lease: lease, p_draft: draft, p_result_status: status,
+    p_id: id, p_owner: owner, p_lease: lease, p_draft: draft, p_result_status: status, p_tool_receipt: receipt ?? null,
    }) === true;
   },
  };

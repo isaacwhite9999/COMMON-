@@ -1,4 +1,5 @@
 import {handleResearch} from "./handler.ts";
+import {verifyExperiment} from "./evidence-tool.ts";
 const vars:Record<string,string>={COMMON_AGENT_ENABLED:"true",COMMON_AGENT_ORIGIN:"https://common.example",COMMON_AGENT_MODEL:"test-model",SUPABASE_URL:"https://supabase.example",SUPABASE_ANON_KEY:"test",OPENAI_API_KEY:"test",UPSTASH_REDIS_REST_URL:"https://redis.example",UPSTASH_REDIS_REST_TOKEN:"test",COMMON_AGENT_PILOT_USERS:"pilot"};
 const assert=(condition:unknown)=>{if(!condition)throw Error("Assertion failed")};
 function request(body:unknown,auth=true){return new Request("https://function.example",{method:"POST",headers:{"Content-Type":"application/json",Origin:vars.COMMON_AGENT_ORIGIN,...(auth?{Authorization:"Bearer test.jwt"}:{})},body:JSON.stringify(body)})}
@@ -166,4 +167,65 @@ Deno.test("approved durable run claims once, uses stored data, and rejects compl
  assert((await handleResearch(request(input),deps)).status===502&&providerCalls===2);
  upstreamOk=true;
  assert((await handleResearch(request(input),deps)).status===200&&providerCalls===3);
+});
+
+Deno.test("read-only evidence tool validates chronological and numerical bounds reproducibly", async () => {
+ const result = { totalReturn: .1, maxDrawdown: -.09, annualVolatility: .3, sharpe: null };
+ const row = { strategy:"buy_hold",source_sha256:"a".repeat(64),dataset_rows:120,
+  sample_start:"2024-01-01",sample_end:"2024-06-01",method_version:"lab-v1",verified_external:false,
+  metrics:{trainThrough:"2024-03-01",testFrom:"2024-03-02",holdout:result,benchmark:result,private_note:"omit me"} };
+ const first = await verifyExperiment("fixture",row);
+ const second = await verifyExperiment("fixture",structuredClone(row));
+ assert(first.status==="verified_metadata"&&first.receipt_sha256===second.receipt_sha256);
+ assert(!JSON.stringify(first).includes("omit me"));
+ assert((await verifyExperiment("fixture",{...row,sample_end:"2024-02-31"})).status==="invalid_metadata");
+ assert((await verifyExperiment("fixture",{...row,metrics:{...row.metrics,testFrom:row.metrics.trainThrough}})).status==="invalid_metadata");
+ assert((await verifyExperiment("fixture",{...row,metrics:{...row.metrics,holdout:{...result,maxDrawdown:.01}}})).status==="invalid_metadata");
+ assert((await verifyExperiment("fixture",{...row,metrics:{...row.metrics,holdout:{...result,annualVolatility:Infinity}}})).status==="invalid_metadata");
+});
+
+Deno.test("approved evidence run scopes reads, records a receipt and fails before provider on unavailable evidence", async () => {
+ const ws="a3000000-0000-4000-8000-000000000001",id="a3000000-0000-4000-8000-000000000002";
+ const experiment="a3000000-0000-4000-8000-000000000003";
+ const stats={totalReturn:.1,maxDrawdown:-.2,annualVolatility:.15,sharpe:.5};
+ const row={id:experiment,strategy:"buy_hold",source_sha256:"a".repeat(64),dataset_rows:120,
+  sample_start:"2024-01-01",sample_end:"2024-06-01",method_version:"lab-v1",verified_external:false,
+  metrics:{trainThrough:"2024-03-01",testFrom:"2024-03-02",holdout:stats,benchmark:stats,raw:"omitted"}};
+ let available=false, calls=0;
+ let receipt: Record<string,unknown>={};
+ const deps={env:(key:string)=>key==="SUPABASE_SERVICE_ROLE_KEY"?"service-key":vars[key],
+  fetch:(async(address:RequestInfo|URL,init?:RequestInit)=>{
+   const url=new URL(String(address));
+   if(url.pathname==="/auth/v1/user")return Response.json({id:"pilot"});
+   if(url.pathname.endsWith("/claim_research_assistant_run")){
+    if(!JSON.parse(String(init?.body)).p_tool_consent)return Response.json([]);
+    return Response.json([{workspace_id:ws,goal:"Review saved methodology",evidence:"Use this fixed project evidence.",lease_token:id,experiment_id:experiment}]);
+   }
+   if(url.pathname.endsWith("/research_experiments")){
+    assert(new Headers(init?.headers).get("authorization")==="Bearer test.jwt");
+    assert(url.searchParams.get("workspace_id")==="eq."+ws&&url.searchParams.get("owner_id")==="eq.pilot");
+    return Response.json(available?[row]:[]);
+   }
+   if(url.pathname.endsWith("/research_workspaces"))return Response.json([{id:ws}]);
+   if(url.hostname==="redis.example")return Response.json({result:1});
+   if(url.hostname==="api.openai.com"){
+    calls++;
+    const input=JSON.parse(JSON.parse(String(init?.body)).input);
+    assert(input.saved_backtest_evidence.holdout.total_return===.1&&input.receipt_sha256.length===64);
+    assert(!JSON.stringify(input).includes(experiment)&&!JSON.stringify(input).includes("omitted"));
+    return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text:"Check assumptions"}]}]});
+   }
+   if(url.pathname.endsWith("/finish_research_assistant_run")){
+    receipt=JSON.parse(String(init?.body)).p_tool_receipt;
+    return Response.json(true);
+   }
+   throw Error("Unexpected upstream");
+  }) as typeof fetch};
+ const input={run_id:id,run_version:1,consent:true};
+ assert((await handleResearch(request(input),deps)).status===409&&calls===0);
+ assert((await handleResearch(request({...input,tool_consent:true}),deps)).status===422&&calls===0);
+ assert(receipt.status==="unavailable");
+ available=true;
+ assert((await handleResearch(request({...input,tool_consent:true}),deps)).status===200&&calls===1);
+ assert(receipt.status==="verified_metadata"&&receipt.experiment_id===experiment);
 });
