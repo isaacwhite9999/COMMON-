@@ -265,6 +265,14 @@ try {
  await page.reload();
  await page.getByRole('heading',{name:'Strategy assumptions and provenance',exact:true}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ await page.getByRole('link',{name:/Open equity in Canvas/}).click();
+ await page.getByRole('button',{name:'Load strategy equity',exact:true}).click();
+ await page.locator('#source').filter({hasText:/simulated strategy and benchmark equity/}).waitFor();
+ await page.locator('#sample > summary').click();
+ const firstEquity=await page.locator('#rows tbody tr').first().locator('td').allTextContents();
+ assert.deepEqual(firstEquity,[strategy.testDates[0],String(strategy.metrics.curve[1]),String(strategy.benchmark.curve[1])]);
+ await page.goBack();
+ await page.getByRole('heading',{name:'Strategy assumptions and provenance',exact:true}).waitFor();
  await page.getByRole('link',{name:'← Multi-asset run history',exact:true}).click();
  await page.getByRole('link',{name:'Open multi-asset report',exact:true}).click();
  await page.getByRole('link',{name:'Strategy assumptions',exact:true}).click();

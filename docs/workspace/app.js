@@ -316,7 +316,7 @@ function multiAssetDesk(project,runId,reportPage){
   ])+table(['Dataset','Price basis','Excluded closes','SHA-256'],run.assets.map(asset=>[
     esc(asset.label),esc(asset.priceBasis),String(asset.omittedCloses),esc(asset.id),
   ]))+empty('SMA and exit decisions use common closes. Trend exits, stops and targets execute at the next common close, so gaps can worsen or improve execution. Sales fund same-close buys in this simulation. Simultaneous entries are scaled against available cash. Prices are treated as USD. The model assumes no settlement delay, shorting, intrabar fills, taxes, liquidity constraints or market impact.')+
-  '<div class="row">'+b('export-multiasset:'+project.id+':'+run.id,'Export multi-asset report')+b('delete-multiasset:'+project.id+':'+run.id,'Delete multi-asset report')+'</div>');
+  '<div class="row">'+external('canvas/?strategy='+encodeURIComponent(run.id),'Open equity in Canvas')+b('export-multiasset:'+project.id+':'+run.id,'Export multi-asset report')+b('delete-multiasset:'+project.id+':'+run.id,'Delete multi-asset report')+'</div>');
  }
  return a(base,'← Multi-asset run history')+tabs(base+'/'+run.id,[['performance','Performance'],['trade-log','Multi-asset trades'],['assumptions','Strategy assumptions']],tab)+content;
 }
