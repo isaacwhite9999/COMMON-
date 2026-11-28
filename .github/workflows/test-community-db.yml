@@ -69,6 +69,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_enforcement_smoke.sql
       - name: Verify private research workspaces and experiment RLS
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_research_smoke.sql
+      - name: Verify account bookmarks and access revocation
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_discussion_bookmarks_smoke.sql
       - name: Verify discussion feed visibility, keyset pagination and query plans
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_discussion_feed_smoke.sql
       - name: Verify research handoff publication and revocation

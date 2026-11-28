@@ -12,7 +12,7 @@ const el=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const 
 const icons={
  home:'⌂',groups:'◎',chat:'◉',ownership:'◇',invest:'↗',studio:'⌇',agent:'◇',money:'\u0024',learn:'?',profile:'◍',add:'＋',safety:'⚑',notifications:'◈'
 };
-let blockedMembers=[],bookmarks=[],memberDetail=null,profileSection='identity',memberDirectory=[],mobileMore=false;let agentOutput=null,agentInput='',agentMode='review',agentSending=false,agentDeskTab='analysis',agentDesk=CommonAgentDesk.initial(),agentDeskOwner=null,agentLastRequest=null;let client=null,session=null,profile=null,groups=[],memberships=[],proposals=[],projects=[],watches=[],people={},messages=[],dm=[],selectedGroup=null,selectedPeer=null,view='home',busy=false,search='',error='',info='',pendingInvite=null,memberPoll=[],pollSelection=null,lastAuthView='signin',recovering=false,moderationCases=[],moderationAppeals=[],accountRestrictions=[],googleProviderStatus='checking';
+let blockedMembers=[],deviceBookmarks=[],memberDetail=null,profileSection='identity',memberDirectory=[],mobileMore=false;let agentOutput=null,agentInput='',agentMode='review',agentSending=false,agentDeskTab='analysis',agentDesk=CommonAgentDesk.initial(),agentDeskOwner=null,agentLastRequest=null;let client=null,session=null,profile=null,groups=[],memberships=[],proposals=[],projects=[],watches=[],people={},messages=[],dm=[],selectedGroup=null,selectedPeer=null,view='home',busy=false,search='',error='',info='',pendingInvite=null,memberPoll=[],pollSelection=null,lastAuthView='signin',recovering=false,moderationCases=[],moderationAppeals=[],accountRestrictions=[],googleProviderStatus='checking';
 const capitalDrafts=new Map();let capitalTab='overview';let ledgerRows=[],ledgerCircle=null,ledgerError='',ledgerLoading=false;let decisionDetail=null,pollRows=[],pollOwn=null,governanceMemo=null;let ledgerStatement=null;
 const state={directory:'mine',feed:'mine',groupTab:'posts',comments:null,composer:false,groupCreate:false,projectCreate:false,proposalCreate:false,inviteToken:null,showMembers:false};
 let researchReview=null,pollDraft=null,composerDraft=null;
@@ -25,8 +25,56 @@ const own=id=>memberships.some(x=>x.community_id===id&&['owner','moderator'].inc
 const person=id=>people[id]?.display_name||'COMMON member';
 const isBlocked=id=>blockedMembers.includes(id);
 const bookmarkKey=()=>session?.user?.id?'common.bookmarks.'+session.user.id:null;
-function loadBookmarks(){try{const k=bookmarkKey(),v=k?JSON.parse(localStorage.getItem(k)||'[]'):[];bookmarks=Array.isArray(v)?v.filter(x=>typeof x==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x)).slice(0,500):[];}catch{bookmarks=[];}}
-function toggleBookmark(id){const k=bookmarkKey();if(!k)throw Error('Sign in required');const next=bookmarks.includes(id)?bookmarks.filter(x=>x!==id):[id,...bookmarks];if(next.length>500)throw Error('Saved research limit reached.');localStorage.setItem(k,JSON.stringify(next));bookmarks=next;if(state.feed==='saved')resetDiscussionFeed();render();}
+const bookmarkIdPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+function loadDeviceBookmarks(){
+ deviceBookmarks=[];
+ try{
+  const key=bookmarkKey(), stored=key?JSON.parse(localStorage.getItem(key)||'[]'):[];
+  if(Array.isArray(stored))deviceBookmarks=[...new Set(stored.filter(id=>typeof id==='string'&&bookmarkIdPattern.test(id)).map(id=>id.toLowerCase()))].slice(0,500);
+ }catch{}
+}
+function deviceBookmarkActions(){
+ if(!deviceBookmarks.length)return '';
+ return '<section class="surface circle-tools"><h3>Bookmarks on this device</h3>'+
+  '<p class="muted small">You have '+deviceBookmarks.length+' device-only bookmarks. Import the discussions you can still read into your account.</p>'+
+  '<div class="row">'+button('adopt-device-bookmarks','Import device bookmarks','secondary')+
+  button('discard-device-bookmarks','Discard device bookmarks','secondary')+'</div></section>';
+}
+async function toggleBookmark(id){
+ const page=discussionFeed,post=page?.items.find(item=>item.id===id),owner=session?.user?.id;
+ if(!owner||!post)throw Error('Research no longer visible');
+ const saved=await call(client.rpc('set_discussion_bookmark_v1',{post_id:id,saved:!post.bookmarked}));
+ if(session?.user?.id!==owner||discussionFeed!==page)return;
+ if(page.scope.feed_scope==='saved'&&!saved){resetDiscussionFeed();render();return;}
+ const current=page.items.find(item=>item.id===id);
+ if(current)current.bookmarked=saved;
+ render();
+ root.querySelector('[data-act="bookmark"][data-id="'+id+'"]')?.focus();
+}
+async function adoptDeviceBookmarks(){
+ const key=bookmarkKey(), owner=session?.user?.id;
+ if(!key||!deviceBookmarks.length)return;
+ const adopted=new Set(await call(client.rpc('adopt_discussion_bookmarks_v1',{device_ids:deviceBookmarks})));
+ if(session?.user?.id!==owner)return;
+ // Read again so a concurrent change by another tab is retained.
+ loadDeviceBookmarks();
+ const remaining=deviceBookmarks.filter(id=>!adopted.has(id));
+ try{
+  if(remaining.length)localStorage.setItem(key,JSON.stringify(remaining));
+  else localStorage.removeItem(key);
+ }catch{
+  resetDiscussionFeed();
+  status('Bookmarks saved to your account. Device storage could not be updated.');
+  return;
+ }
+ deviceBookmarks=remaining;
+ resetDiscussionFeed();
+ const savedCount=adopted.size, remainingCount=remaining.length;
+ const savedMessage=savedCount===1?'1 device bookmark saved to your account.':savedCount+' device bookmarks saved to your account.';
+ const remainingMessage=remainingCount===1?' 1 unavailable bookmark remains on this device.':
+  remainingCount?' '+remainingCount+' unavailable bookmarks remain on this device.':'';
+ status(savedMessage+remainingMessage);
+}
 const saved=async () => client.auth.getSession();
 const explainAuthError=err=>{
  const message=err?.message||String(err), code=String(err?.code||'');
@@ -180,8 +228,7 @@ async function readDiscussionPage(page,{thread=false,quiet=false,focus=false,ini
  let changed=initial||!quiet||page.error;
  try{
   const args={...page.scope,...cursor};
-  if(args.feed_scope==='saved')args.saved_ids=bookmarks;
-  const result=await call(client.rpc('discussion_feed_v1',args,{get:false}));
+  const result=await call(client.rpc('account_discussion_feed_v1',args,{get:false}));
   if(!isCurrent())return;
   changed ||= JSON.stringify(page.items)!==JSON.stringify(result.items)||
    JSON.stringify(page.next)!==JSON.stringify(result.next);
@@ -228,7 +275,7 @@ function postCard(p){
  const mine=p.author_id===session.user.id,expanded=state.comments===p.id;
  return '<article class="surface post"><div class="post-head"><div class="avatar">'+e(p.author_name.slice(0,2).toUpperCase())+'</div><div class="post-meta"><button class="member-link" data-act="member-profile" data-id="'+p.author_id+'">'+e(p.author_name)+'</button><p>'+e(p.community_name)+' · '+new Date(p.created_at).toLocaleString()+'</p></div>'+safetyLabel('discussion',p.id)+((mine||own(p.community_id))?button('report-post','Report / moderation','ghost','data-id="'+p.id+'"'):'')+'</div>'+
  (p.title?'<h3 class="post-title">'+e(p.title)+'</h3>':'')+'<p class="post-body">'+e(p.body)+'</p>'+
- '<div class="post-actions"><button data-act="like" data-id="'+p.id+'" class="'+(p.liked?'liked':'')+'" aria-label="Like discussion" aria-pressed="'+p.liked+'">♡ '+countLabel(p.likes_count)+'</button><button data-act="comments" data-id="'+p.id+'" aria-expanded="'+expanded+'">◉ '+countLabel(p.replies_count)+' replies</button><button data-act="bookmark" data-id="'+p.id+'" aria-pressed="'+bookmarks.includes(p.id)+'">'+(bookmarks.includes(p.id)?'Saved':'Save')+'</button><button data-act="report-post" data-id="'+p.id+'">Report</button>'+
+ '<div class="post-actions"><button data-act="like" data-id="'+p.id+'" class="'+(p.liked?'liked':'')+'" aria-label="Like discussion" aria-pressed="'+p.liked+'">♡ '+countLabel(p.likes_count)+'</button><button data-act="comments" data-id="'+p.id+'" aria-expanded="'+expanded+'">◉ '+countLabel(p.replies_count)+' replies</button><button data-act="bookmark" data-id="'+p.id+'" aria-pressed="'+Boolean(p.bookmarked)+'">'+(Boolean(p.bookmarked)?'Saved':'Save')+'</button><button data-act="report-post" data-id="'+p.id+'">Report</button>'+
  (view==='groups'&&selectedGroup===p.community_id&&joined(p.community_id)&&!contentFlag('discussion',p.id)?
    button('poll-from-discussion','Draft circle poll','secondary','data-id="'+e(p.id)+'"'):'')+'</div>'+
  (expanded?'<div class="comment-list">'+discussionPageMarkup(discussionThread,c=>'<div class="comment"><strong>'+e(c.author_name)+': </strong>'+e(c.body)+'</div>','<p>No visible replies.</p>',true)+'</div>'+
@@ -238,6 +285,7 @@ function home(){
  const empty=state.feed==='following'?'<div class="empty"><h3>No research from members you follow</h3><p>Open a member profile from Discover or a circle and select Follow.</p>'+button('discover-feed','Discover research')+'</div>':state.feed==='saved'?'<div class="empty">No saved discussions are visible.</div>':'<div class="empty"><h3>No discussions yet</h3><p>Join a community and start the first research conversation.</p>'+button('open-groups','Find a community')+'</div>';
  return '<div class="columns"><div><div class="feature-hero"><span class="pill" style="background:#ffffff29;color:white;width:max-content">THE COMMONS</span><h2>Ideas become stronger together.</h2><p>Start conversations with real members and turn community research into meaningful, lawful action.</p>'+button('create-group','Create a community','primary')+'</div>'+
  '<div class="section-bar"><h3>Research feed</h3>'+button('compose','Share research')+'</div><div class="feed-tabs">'+[['mine','My circles'],['following','Following'],['discover','Discover'],['saved','Saved research']].map(([k,t])=>'<button class="feed-tab '+(state.feed===k?'active':'')+'" data-feed="'+k+'" aria-pressed="'+(state.feed===k)+'">'+t+'</button>').join('')+'</div>'+
+ (state.feed==='saved'?deviceBookmarkActions():'')+
  discussionPageMarkup(discussionFeed,postCard,empty)+
  '</div><aside class="rail"><div class="surface rail-box"><h3>Your communities</h3>'+memberships.map(m=>'<button class="rail-link" data-act="open-group" data-id="'+m.community_id+'"><span class="avatar">'+e(groupName(m.community_id).slice(0,1))+'</span><strong>'+e(groupName(m.community_id))+'</strong></button>').join('')+'</div><div class="surface rail-box education-prompt"><h3>Never invested before?</h3><p>Learn about stocks, ownership, funds and legal structures without the jargon.</p>'+button('learn','Explore lessons')+'</div></aside></div>';
 }
@@ -820,7 +868,8 @@ function profilePage(){const nav='<div class="feed-tabs">'+[['identity','Profile
 if(profileSection==='identity')c='<form data-form="profile" class="stack"><label><span class="form-label">Display name</span><input class="field" name="name" required maxlength="80" minlength="2" value="'+e(profile?.display_name)+'"></label><label><span class="form-label">Biography (public)</span><textarea class="field" maxlength="600" name="bio">'+e(profile?.bio||'')+'</textarea></label><button type="submit" class="button">Save profile</button></form>';
 if(profileSection==='privacy')c=messagePrivacyMarkup();
 if(profileSection==='blocked')c='<p class="muted small">Blocked profiles are hidden from your feed and cannot exchange direct messages with you. This does not remove their public content for other users.</p>'+ (blockedMembers.length?blockedMembers.map(id=>'<div class="space"><span>'+e(person(id))+'</span>'+button('unblock-member','Unblock','secondary','data-id="'+id+'"')+'</div>').join(''):'<p>No blocked members.</p>');
-if(profileSection==='saved')c='<p class="muted small">Bookmarks are saved on this device and account only. Only research you still have permission to read is displayed.</p>'+button('saved-feed','Open saved research')+'<button class="button secondary" data-act="clear-bookmarks">Clear saved research</button>';
+if(profileSection==='saved')c='<p class="muted small">Bookmarks are saved to your account. Only discussions you can currently read appear in Saved research.</p>'+
+ button('saved-feed','Open saved research')+button('clear-bookmarks','Clear account bookmarks','secondary')+deviceBookmarkActions();
 if(Object.hasOwn(followSections,profileSection))c=followListMarkup();
 if(profileSection==='connections'){
  c='<div class="feed-tabs" role="group" aria-label="Connection lists">'+Object.entries(connectionSections).map(([id,label])=>
@@ -1053,7 +1102,7 @@ async function init(){
    researchReview=pollDraft=composerDraft=null;view=location.hash==='#notifications'?'notifications':privacyRequested()?'profile':'home';error=info='';
    messagePrivacy=messageRecipients=null;notificationView=null;notificationSection='all';
    profile=null;ledgerRows=[];ledgerCircle=null;ledgerError='';ledgerStatement=null;decisionDetail=null;pollRows=[];pollOwn=null;governanceMemo=null;
-   capitalDrafts.clear();capitalTab='overview';blockedMembers=[];bookmarks=[];memberDetail=null;memberDirectory=[];
+   capitalDrafts.clear();capitalTab='overview';blockedMembers=[];deviceBookmarks=[];memberDetail=null;memberDirectory=[];
    profileSection=privacyRequested()?'privacy':'identity';connectionSection='incoming';state.feed='mine';followProfile=followList=null;mobileMore=false;agentOutput=null;agentInput='';agentMode='review';agentDeskTab='analysis';
    agentDesk=CommonAgentDesk.initial();agentDeskOwner=null;agentLastRequest=null;
    groups=[];memberships=[];proposals=[];projects=[];watches=[];people={};messages=[];dm=[];memberPoll=[];
@@ -1120,7 +1169,7 @@ async function refresh(){
  call(client.from('account_enforcement').select('restriction,reason,expires_at').eq('user_id',uid))
  ]);
  if(session?.user?.id!==uid)return;messageRecipients=null;profile=p;groups=c;memberships=m;proposals=q;projects=o;watches=w;moderationCases=mod;moderationAppeals=appeals;accountRestrictions=restrictions;
- const memberRows=memberships.length?await call(client.from('memberships').select('user_id').in('community_id',memberships.map(m=>m.community_id)).limit(1000)):[];const blockRows=await call(client.from('member_blocks').select('blocked_id').eq('blocker_id',uid));if(session?.user?.id!==uid)return;blockedMembers=blockRows.map(b=>b.blocked_id);loadBookmarks();const memberIds=new Set(memberRows.map(m=>m.user_id));const ids=[...new Set([uid,...blockedMembers,...memberIds,...projects.map(x=>x.author_id)])];
+ const memberRows=memberships.length?await call(client.from('memberships').select('user_id').in('community_id',memberships.map(m=>m.community_id)).limit(1000)):[];const blockRows=await call(client.from('member_blocks').select('blocked_id').eq('blocker_id',uid));if(session?.user?.id!==uid)return;blockedMembers=blockRows.map(b=>b.blocked_id);loadDeviceBookmarks();const memberIds=new Set(memberRows.map(m=>m.user_id));const ids=[...new Set([uid,...blockedMembers,...memberIds,...projects.map(x=>x.author_id)])];
  if(ids.length){const all=[];for(let i=0;i<ids.length;i+=100){all.push(...await call(client.from('profiles').select('id,display_name,handle,allow_direct_messages').in('id',ids.slice(i,i+100))));}if(session?.user?.id!==uid)return;people=Object.fromEntries(all.map(x=>[x.id,x]));memberDirectory=all.filter(x=>memberIds.has(x.id));}
  if(selectedGroup&&joined(selectedGroup)&&state.groupTab==='chat')await loadMessages();
  resetDiscussionFeed();render();
@@ -1175,9 +1224,23 @@ async function dispatch(action,element){
  if(action==='export-capital'){const draft=capitalDrafts.get(selectedGroup);if(!draft||!joined(selectedGroup))throw Error('No scenario available');const url=URL.createObjectURL(new Blob([JSON.stringify({notice:'HYPOTHETICAL ONLY — NO FUNDS OR COMMITMENTS',...draft.result},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='common-capital-scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),500);return}
  if(action==='mobile-more'){mobileMore=!mobileMore;render();return}
  const pageAction=pageDiscussionAction(action);if(pageAction)return pageAction;
- if(action==='bookmark'){if(!discussionFeed?.items.some(p=>p.id===id))throw Error('Research no longer visible');toggleBookmark(id);return}
+ if(action==='bookmark')return toggleBookmark(id);
  if(action==='saved-feed'){view='home';state.feed='saved';render();return}
- if(action==='clear-bookmarks'){if(confirm('Clear all saved research on this device?')){localStorage.removeItem(bookmarkKey());bookmarks=[];resetDiscussionFeed();render()}return}
+ if(action==='adopt-device-bookmarks')return adoptDeviceBookmarks();
+ if(action==='discard-device-bookmarks'){
+  if(confirm('Discard the bookmarks stored only on this device?')){
+   localStorage.removeItem(bookmarkKey());deviceBookmarks=[];status('Device bookmarks discarded.');
+  }
+  return;
+ }
+ if(action==='clear-bookmarks'){
+  const owner=session?.user?.id;
+  if(owner&&confirm('Clear all saved research for this account?')){
+   await call(client.rpc('clear_discussion_bookmarks_v1'));
+   if(session?.user?.id===owner){resetDiscussionFeed();status('Account bookmarks cleared.');}
+  }
+  return;
+ }
  if(action==='discover-feed'){view='home';state.feed='discover';render();return}
  if(action==='connection-list'&&Object.hasOwn(connectionSections,choice)){
   connectionSection=choice;render();document.querySelector('[data-act="connection-list"][aria-pressed="true"]')?.focus();return;
