@@ -6,6 +6,7 @@
   const destinations = [
     { id: 'terminal', path: 'terminal/', label: 'Markets', keywords: 'watchlist terminal data' },
     { id: 'workspace', path: 'workspace/#research', label: 'Research', keywords: 'local projects backtest datasets notebooks' },
+    { id: 'alpha', path: 'workspace/alpha/', label: 'Alpha Discovery', keywords: 'hypothesis source catalog economic research' },
     { id: 'lab', path: 'lab/', label: 'Research Studio', keywords: 'member projects experiments lessons' },
     { id: 'live', path: 'live/', label: 'Community', keywords: 'feed circles messages profile account sign in' },
     { id: 'appearance', path: 'settings/appearance/', label: 'Appearance', keywords: 'settings density display' },

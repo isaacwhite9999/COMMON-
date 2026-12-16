@@ -168,7 +168,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-089 | Options data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-090 | Fixed income data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-091 | FX data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
-| QUANT-092 | Economic series and FRED-compatible sources | Partial | D2 | Treasury source observations show dated coverage and observed revisions. Wider institutional data source coverage remains open. |
+| QUANT-092 | Economic series and FRED-compatible sources | Partial | D2 | Shared public-series adapters add Treasury, BLS CPI-U and World Bank annual inflation to device-local research and Canvas. FRED, wider coverage and publication vintages remain open. |
 | QUANT-093 | Official SEC filing data | External gate | D | EDGAR adapter requires identified SEC contact and network/provider verification; tests cover disabled mode and fact selection. |
 | QUANT-094 | OHLCV normalization | Partial | D | Limited Treasury, CSV normalization, declared adjusted close, symbol registry or process cache; broader contract absent. |
 | QUANT-095 | Trade and quote data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
@@ -182,7 +182,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-103 | Continuous futures and roll methodology | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-104 | Point-in-time data and revisions | Partial | D2 | Browser-local comparison detects exact Treasury numeric revisions for overlapping dates across two fetched windows. Historical source vintages and broader point-in-time datasets remain open. |
 | QUANT-105 | Data licensing entitlements | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
-| QUANT-106 | Caching and deduplicated ingestion | Partial | D2 | Observed Treasury windows are fingerprinted and duplicate fetched windows do not replace the previous distinct window. Shared, durable provider ingestion remains open. |
+| QUANT-106 | Caching and deduplicated ingestion | Partial | D2 | Public-series requests coalesce and cache validated snapshots in the browser. The workspace deduplicates saved numeric CSVs by content hash. Shared server caching and durable ingestion remain open. |
 | QUANT-107 | SMA strategies | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-108 | Buy and hold benchmark | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-109 | Custom Python strategies | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
@@ -635,3 +635,7 @@ These are separate grouped requirements from the granular counts above. An item 
 - Hosted account delivery and recovery, market feed licensing and coverage, production backup/restore, real AI providers, and financial activation were outside this verification. These environments require their own release evidence.
 
 - The local prototype load harness completed 96 requests from eight concurrent sessions with 1,000 fixture users and zero errors. This measures that fixture and API path only.
+
+## Alpha Discovery
+
+The [Alpha acceptance checklist](ALPHA_ACCEPTANCE.md) records the verified briefing and project workflow and limited public-series coverage.

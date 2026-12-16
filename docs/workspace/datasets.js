@@ -24,6 +24,19 @@ async function inspect(source, name, symbol, engine) {
   };
 }
 
+async function inspectObservation(snapshot) {
+  const {source,name,provenance,observations}=snapshot;
+  const bytes=new TextEncoder().encode(source);
+  if(bytes.length>MAX_BYTES||!observations.length)throw Error('Invalid observation snapshot.');
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  const sha256=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+  return {id:sha256,sha256,name,bytes:bytes.length,created:new Date().toISOString(),symbol:'',
+    kind:'observations',source,provenance,diagnostics:{rows:observations.length,first:provenance.first,
+      last:provenance.last,missing:provenance.missing}};
+}
+
+const isPriceDataset = row => Boolean(row) && row.kind !== 'observations';
+
 function metadata(row) {
   const { source, ...rest } = row;
   return rest;
@@ -141,5 +154,5 @@ function clear() {
   });
 }
 
-return { inspect, metadata, get, all, put, remove, clear, MAX_BYTES, MAX_DATASETS, MAX_TOTAL };
+return { inspect, inspectObservation, isPriceDataset, metadata, get, all, put, remove, clear, MAX_BYTES, MAX_DATASETS, MAX_TOTAL };
 });

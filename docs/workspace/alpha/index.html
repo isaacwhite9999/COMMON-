@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpha Discovery · COMMON</title>
+<link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="../../shared/shell.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="../../shared/shell.js"></script><script defer src="../../shared/financial-data.js"></script>
+<script defer src="../model.js"></script><script defer src="../datasets.js"></script>
+<script defer src="engine.js"></script><script defer src="app.js"></script>
+</head><body>
+<header class="common-shell" data-common-shell="alpha"></header>
+<main id="main" class="alpha main">
+<nav aria-label="Research tools"><a href="../#research">Research workspace</a> · <a href="../#datasets">Dataset library</a></nav>
+<h1>Alpha Discovery</h1>
+<p class="muted">Find research questions from public economic observations. Rule-based screening runs in this browser.</p>
+<div class="alpha-layout">
+<section class="panel">
+<h2>Source catalog</h2>
+<form id="discovery">
+<label>Search sources<input id="source-search" type="search" placeholder="CPI, Treasury, World Bank"></label>
+<label for="series">Public series</label><select id="series" required></select>
+<p id="coverage" class="muted"></p>
+<label>Observation start<input id="from-date" type="date"></label>
+<label>Observation end<input id="through-date" type="date"></label>
+<div class="alpha-actions"><button id="generate" type="submit" class="primary">Generate briefing</button>
+<button id="refresh" type="button">Refresh source</button></div>
+</form>
+<p class="muted">Generating a briefing requests the selected provider's public series. Saved plans and snapshots stay in this browser.</p>
+</section>
+<section class="panel">
+<h2>Research briefing</h2>
+<p id="status" role="status">Choose a public series to begin.</p>
+<div id="briefing" hidden>
+<h3 id="question"></h3><p id="observation"></p><p id="mechanism"></p>
+<details><summary>Method, alternatives and rejection criteria</summary><pre id="method"></pre></details>
+<details><summary>Relationship evidence</summary><ul id="relationships"></ul></details>
+<details><summary>Screening criteria</summary><ul id="criteria"></ul></details>
+<details><summary>Observation preview</summary><div class="tablewrap">
+<table><thead><tr><th scope="col">Observation date</th><th scope="col">Value</th></tr></thead><tbody id="observations"></tbody></table>
+</div></details>
+<p id="source-links"></p><label>Rejection reason (optional)<input id="rejection-reason" maxlength="500"></label>
+<div class="alpha-actions">
+<button id="start" type="button" class="primary">Start Research</button>
+<button id="save" type="button">Save hypothesis</button>
+<button id="reject" type="button">Reject hypothesis</button>
+<button id="export" type="button">Export evidence JSON</button>
+<button id="canvas" type="button">Save dataset and open Canvas</button>
+</div></div>
+</section>
+</div>
+<section class="panel"><h2>Investigation history</h2>
+<label for="history-filter">Status</label><select id="history-filter"><option value="">All</option>
+<option>Saved</option><option>Active</option><option>Completed</option><option>Rejected</option></select>
+<div id="history"></div></section>
+</main></body></html>

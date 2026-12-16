@@ -34,6 +34,10 @@ terminal/analytics.js
 terminal/index.html
 terminal/terminal.css
 terminal/terminal.js
+workspace/alpha/app.js
+workspace/alpha/engine.js
+workspace/alpha/index.html
+workspace/alpha/style.css
 workspace/app.js
 workspace/canvas/account.js
 workspace/canvas/app.js
