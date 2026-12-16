@@ -13,6 +13,7 @@
 <script defer src="../../shared/shell.js"></script>
 <script defer src="../datasets.js"></script>
 <script defer src="engine.js"></script>
+<script defer src="../../shared/financial-data.js"></script>
 <script defer src="sources.js"></script>
 <script defer src="application.js"></script>
 <script defer src="application-ui.js"></script>
@@ -29,7 +30,7 @@
 <label>Upload CSV<input id="upload" type="file" disabled accept=".csv,text/csv"></label>
 <form id="library-form">
 <label>Workspace dataset<select id="library"></select></label>
-<button type="submit" id="load-library">Load dataset</button>
+<button type="submit" id="load-library" disabled>Load dataset</button>
 </form>
 <form id="strategy-form">
 <label for="strategy-reports">Simulated strategy report</label><select id="strategy-reports"></select>
