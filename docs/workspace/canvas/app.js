@@ -183,6 +183,9 @@
     const entries = await CommonData.all();
     const select = get('library');
     for (const entry of entries) select.add(option(entry.name, entry.id));
+    get("load-library").disabled = !entries.length;
+    const requested = new URLSearchParams(location.search).get('dataset');
+    if (entries.some(entry => entry.id === requested)) select.value=requested;
     if (!entries.length) {
       select.add(option('No workspace datasets saved', ''));
       get('load-library').disabled = true;
@@ -202,7 +205,7 @@
     void run(async () => {
       const dataset = await CommonData.get(get('library').value);
       if (!dataset) throw Error('The selected dataset is unavailable.');
-      await load(dataset.source, dataset.name);
+      await load(dataset.source, dataset.name, dataset.provenance);
     });
   });
   function savedStrategies() {
