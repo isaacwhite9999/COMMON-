@@ -15,7 +15,7 @@ const area=(n,t,v='')=>'<label>'+esc(t)+'<textarea name="'+n+'" maxlength="10000
 const select=(n,t,opts,v)=>'<label>'+esc(t)+'<select name="'+n+'">'+opts.map(([k,x])=>'<option value="'+esc(k)+'" '+(k===v?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>';
 const form=(id,body,submit='Save')=>'<form data-form="'+esc(id)+'">'+body+'<button class="primary">'+esc(submit)+'</button></form>';
 function toast(t){notice.textContent=t;notice.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>notice.style.display='none',4500);}
-let activeAccountId, accountBaseline;
+let activeAccountId, accountBaseline, accountDraftSequence=0;
 const accountDrafts=new Map(), accountTabs=new Map();
 const deviceTabsKey='common-workspace-editor-tabs-v1';
 const draftKey=(project,file)=>'common-workspace-source-draft:'+project+'/'+file;
@@ -41,7 +41,10 @@ function sourceDraft(project,file){
 }
 function rememberSourceDraft(project,file,draft){
  const key=draftKey(project,file);
- if(project===activeAccountId){if(draft)accountDrafts.set(key,draft);else accountDrafts.delete(key);}
+ if(project===activeAccountId){
+  if(draft)accountDrafts.set(key,draft);else accountDrafts.delete(key);
+  accountDraftSequence++;
+ }
  else try{if(draft)sessionStorage.setItem(key,JSON.stringify(draft));else sessionStorage.removeItem(key);}
  catch{/* Native editing and Save revision still work without draft storage. */}
 }
@@ -61,6 +64,7 @@ const account=CommonWorkspaceAccount.mount({
  isDirty:id=>Boolean(id&&id===activeAccountId&&
   (s.projects.find(project=>project.id===id)!==accountBaseline||hasAccountDraft(id))),
  hasDraft:hasAccountDraft,
+ editVersion:()=>accountDraftSequence,
  notice:toast,
  navigate:id=>{if(!location.hash.startsWith('#research/'+id+'/'))location.hash='research/'+id+'/account';},
  replaceProject(project,previous,saved){

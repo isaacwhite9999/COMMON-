@@ -28,7 +28,7 @@
     return node;
   }
 
-  function mount({ replaceProject, getProject, isDirty, hasDraft, navigate, notice }) {
+  function mount({ replaceProject, getProject, isDirty, hasDraft, editVersion, navigate, notice }) {
     let client, known, connecting = false, owner, epoch = 0, busy = false;
     let opened, list, history, panel, localId, review, linkedId;
     let message = '';
@@ -110,11 +110,12 @@
       return !opened || !isDirty(opened.id) ||
         confirm('Discard unsaved edits in the currently opened account project?');
     }
+    const openingState = () => ({project:getProject(opened?.id),edit:editVersion()});
     async function openRevision(entry, revision, expected, current, before) {
       const payload = revision===0 ? {version:1,name:entry.title,notes:'',files:[],notebook:[],relationshipRuns:[]} :
         (await value(client.from('research_workspace_revisions').select('payload').eq('workspace_id',entry.id)
           .eq('revision',revision).single())).payload;
-      if (!current() || (getProject(opened?.id)!==before && !canReplace())) return;
+      if (!current() || ((getProject(opened?.id)!==before.project || editVersion()!==before.edit) && !canReplace())) return;
       const project = local(()=>codec.project(entry.id,payload));
       const previous = opened?.id;
       opened = {id:entry.id,revision,expected,results:project.relationshipRuns.map(run=>run.id)};
@@ -125,7 +126,7 @@
     }
     function open(entry, revision, expected) {
       if (!canReplace()) return;
-      const before = getProject(opened?.id);
+      const before = openingState();
       run(current=>openRevision(entry,revision,expected,current,before));
     }
     function viewHistory(entry) {
@@ -142,6 +143,7 @@
       const original = getProject(selection.id);
       if (!original) { show('The project is no longer open.'); return; }
       if (hasDraft(selection.id)) { show('Save your editor draft as a file revision before saving the project to your account.'); return; }
+      const before = openingState();
       const include = form.elements.results?.checked===true, executions = form.elements.executions?.checked===true;
       run(async current => {
         const payload = local(()=>codec.snapshot(original,include,executions));
@@ -152,6 +154,10 @@
         const results = payload.relationshipRuns.map(run=>run.id);
         review = list = history = null;
         if (selection.create) {
+          if ((getProject(opened?.id)!==before.project || editVersion()!==before.edit) && !canReplace()) {
+            show('Account revision saved. Reopen the account project from the private library.');
+            return;
+          }
           // A new account project gets the Studio identity; the originating device project stays intact.
           const previous = opened?.id;
           const project = local(()=>codec.project(selection.target,payload));
@@ -215,7 +221,7 @@
       }
       if(linkedId) panel.append(button('Open linked account project',()=>{
         if(!canReplace())return;
-        const before = getProject(opened?.id);
+        const before = openingState();
         run(async current=>{
           const row=await value(client.from('research_workspaces')
             .select('id,title,research_workspace_documents(revision)').eq('owner_id',owner).eq('id',linkedId).single());
