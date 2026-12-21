@@ -198,6 +198,15 @@ try {
   assert.equal(writes.at(-1).pythonRuns[0].output.trim(),'17');
   assert.match(writes.at(-1).notebook[0].text,/print\(17\)/);
   assert.equal(writes.at(-1).pythonRuns[0].environment.prepared,true);
+  const reopened=await fixture(owner,{width:390,height:844});
+  await reopened.goto(library+'/'+accountId);
+  await reopened.getByRole('button',{name:'Connect account'}).click();
+  await reopened.getByRole('button',{name:'Open linked account project'}).click();
+  await reopened.getByRole('link',{name:'Python lab'}).click();
+  await reopened.locator('.python-result > pre').filter({hasText:'17'}).waitFor();
+  await reopened.getByRole('link',{name:'Research notebook'}).click();
+  await reopened.getByRole('button',{name:'Run Python cell'}).waitFor();
+  await reopened.close();
   await desktop.getByRole('link',{name:'Relationship tests'}).click();
   await desktop.getByRole('link',{name:'Open experiment'}).click();
   await desktop.getByRole('button',{name:'Verify held-out evidence'}).click();
