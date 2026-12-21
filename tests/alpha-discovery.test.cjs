@@ -63,3 +63,36 @@ test('shared retrieval coalesces requests, updates on refresh and rejects unregi
   assert.equal(calls,2);
   await assert.rejects(c.load('https://example.test'),/catalog/);
 });
+
+test('catalog scan independently screens reviewed series, groups candidates, and preserves failures',async()=>{
+  const b=data.catalog[1].id,w=data.catalog[2].id;
+  const varied=payload();
+  varied.data.slice(1).forEach((item,index)=>{item.avg_interest_rate_amt=String(index%2);});
+  const treasury=data.normalize(bill,varied);
+  const rows=Array.from({length:26},(_,i)=>({year:String(2023+Math.floor(i/12)),
+    period:'M'+String(i%12+1).padStart(2,'0'),value:'100'}));
+  const cpi=data.normalize(b,{status:'REQUEST_SUCCEEDED',Results:{series:[{seriesID:'CUUR0000SA0',data:rows}]}});
+  const calls=[];
+  const result=await alpha.scan([...data.catalog,{id:'unreviewed',title:'No rule'}],async id=>{
+    calls.push(id);
+    if(id===bill)return treasury;
+    if(id===b)return cpi;
+    throw Error('Provider limit reached.');
+  });
+  assert.deepEqual(calls,[bill,b,w]);
+  assert.deepEqual(result.map(r=>r.category),['unusual','unscored','unavailable']);
+  assert.equal(result[0].snapshot,treasury);
+  assert.equal(result[1].hypothesis.provenance.id,b);
+  assert.equal(result[2].message,'Provider limit reached.');
+  assert.equal(result[2].snapshot,undefined);
+  await assert.rejects(alpha.scan([data.catalog[0],data.catalog[0]],()=>{throw Error('must not load');}),/distinct/);
+  const wrong=await alpha.scan([data.catalog[1]],async()=>treasury);
+  assert.equal(wrong[0].category,'unavailable');
+  assert.match(wrong[0].message,/identity/);
+});
+
+test('screening tolerates a complete source outage without inventing a hypothesis',async()=>{
+  const result=await alpha.scan(data.catalog,async()=>{throw Error('Offline');});
+  assert.equal(result.length,3);
+  assert.ok(result.every(item=>item.category==='unavailable'&&!item.hypothesis));
+});

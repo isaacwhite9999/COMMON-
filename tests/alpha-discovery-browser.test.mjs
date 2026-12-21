@@ -10,16 +10,42 @@ try {
   page.on('pageerror',error=>errors.push(error.message));
   const base=process.env.COMMON_SITE_URL||'http://127.0.0.1:8765/';
   let requests=0;
+  let blsRequests=0,wbRequests=0;
   await page.route(url=>url.hostname==='api.fiscaldata.treasury.gov',route=>{
     requests++;
     const data=Array.from({length:17},(_,i)=>({record_date:new Date(Date.UTC(2024,i,1)).toISOString().slice(0,10),
       security_desc:'Treasury Bills',avg_interest_rate_amt:String(i===16?16:4+i%2)})).reverse();
     return route.fulfill({json:{data},headers:{'Access-Control-Allow-Origin':'*'}});
   });
+  await page.route(url=>url.hostname==='api.bls.gov',route=>{
+    blsRequests++;
+    const data=Array.from({length:26},(_,i)=>({year:String(2023+Math.floor(i/12)),
+      period:'M'+String(i%12+1).padStart(2,'0'),value:'100'}));
+    return route.fulfill({json:{status:'REQUEST_SUCCEEDED',Results:{series:[{seriesID:'CUUR0000SA0',data}]}},
+      headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  await page.route(url=>url.hostname==='api.worldbank.org',route=>{
+    wbRequests++;
+    return route.fulfill({status:429,body:'rate limited',headers:{'Access-Control-Allow-Origin':'*'}});
+  });
   await page.goto(new URL('workspace/#research',base).href);
   await page.getByRole('link',{name:/Open Alpha Discovery/}).click();
   await page.getByRole('heading',{name:'Alpha Discovery'}).waitFor();
   assert.equal(requests,0);
+  assert.equal(blsRequests+wbRequests,0);
+  await page.getByRole('button',{name:'Scan available data'}).click();
+  await page.locator('#scan-status').filter({hasText:'2 of 3 sources screened'}).waitFor();
+  assert.equal(requests,1);
+  assert.equal(blsRequests,1);
+  assert.equal(wbRequests,1);
+  assert.match(await page.locator('#scan-results').textContent(),/Provider limit reached/);
+  assert.equal(await page.getByRole('button',{name:'Review hypothesis'}).count(),2);
+  const candidate=page.locator('#scan-results article').filter({hasText:'Treasury bill average interest rate'});
+  await candidate.getByRole('button',{name:'Review hypothesis'}).click();
+  await page.locator('#status').filter({hasText:'Briefing generated'}).waitFor();
+  assert.equal(requests,1,'briefing reuses screened snapshot');
+  assert.equal(await page.locator('#question').textContent(),'Do changes in Treasury bill funding rates precede changes in short-term financing activity?');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Generate briefing'}).click();
   const status=page.locator('#status');
   await status.filter({hasText:'Briefing generated'}).waitFor();
