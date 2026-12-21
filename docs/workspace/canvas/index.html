@@ -12,7 +12,9 @@
 <script defer src="account.js"></script>
 <script defer src="../../shared/shell.js"></script>
 <script defer src="../datasets.js"></script>
+<script defer src="../model.js"></script>
 <script defer src="engine.js"></script>
+<script defer src="../relationship.js"></script>
 <script defer src="../../shared/financial-data.js"></script>
 <script defer src="sources.js"></script>
 <script defer src="application.js"></script>
@@ -70,6 +72,7 @@
 <section class="panel">
 <h2>Visualization</h2>
 <p id="status" role="status" aria-live="polite">Ready for a data source.</p>
+<button type="button" id="open-experiment" hidden>Load experiment application</button>
 <div id="figure" aria-label="Interactive visualization"></div>
 <details id="sample" hidden><summary>Unfiltered source preview</summary><div class="tablewrap" id="rows"></div></details>
 </section>

@@ -58,6 +58,7 @@ workspace/project-bundle.js
 workspace/python-runtime.js
 workspace/quant-worker.js
 workspace/quant.js
+workspace/relationship.js
 workspace/report-controls.js
 workspace/report.js
 workspace/risk.js

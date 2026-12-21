@@ -1,4 +1,4 @@
-importScripts('../lab/research-engine.js','quant.js','risk.js','strategy.js');
+importScripts('../lab/research-engine.js','quant.js','risk.js','strategy.js','canvas/engine.js','relationship.js');
 
 function parseSource(source){
  if(typeof source!=='string'||source.length>16_000_000)throw Error('Dataset is too large.');
@@ -8,6 +8,18 @@ function parseSource(source){
 self.onmessage=async event=>{
  try{
   const {source,name,config,operation,assets}=event.data;
+  if(operation==='relationship'){
+   if(!Array.isArray(assets)||assets.length!==2)throw Error('Choose a predictor and an outcome.');
+   const inputs=await Promise.all(assets.map(asset=>CommonRelationship.input(asset.source,asset.name)));
+   const result=CommonRelationship.analyze(inputs[0],inputs[1],config);
+   result.sources=result.sources.map((source,i)=>{
+    const {id,provenance}=assets[i];
+    if(id&&id!==source.sha256)throw Error('Saved source fingerprint changed.');
+    return {...source,id:id||null,provenance:provenance||null};
+   });
+   self.postMessage({ok:true,result});
+   return;
+  }
   if(operation==='allocation'||operation==='multiasset'){
    const maximum=operation==='multiasset'?CommonStrategy.MAX_ASSETS:8;
    if(!Array.isArray(assets)||assets.length<2||assets.length>maximum)throw Error('Choose two to '+maximum+' distinct datasets.');

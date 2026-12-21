@@ -79,8 +79,8 @@ test('catalog scan independently screens reviewed series, groups candidates, and
     if(id===b)return cpi;
     throw Error('Provider limit reached.');
   });
-  assert.deepEqual(calls,[bill,b,w]);
-  assert.deepEqual(result.map(r=>r.category),['unusual','unscored','unavailable']);
+  assert.deepEqual(calls,[bill,b,w,'bls:CES0000000001']);
+  assert.deepEqual(result.map(r=>r.category),['unusual','unscored','unavailable','unavailable']);
   assert.equal(result[0].snapshot,treasury);
   assert.equal(result[1].hypothesis.provenance.id,b);
   assert.equal(result[2].message,'Provider limit reached.');
@@ -93,6 +93,19 @@ test('catalog scan independently screens reviewed series, groups candidates, and
 
 test('screening tolerates a complete source outage without inventing a hypothesis',async()=>{
   const result=await alpha.scan(data.catalog,async()=>{throw Error('Offline');});
-  assert.equal(result.length,3);
+  assert.equal(result.length,4);
   assert.ok(result.every(item=>item.category==='unavailable'&&!item.hypothesis));
+});
+
+test('payroll adapter preserves source identity, unit, missing data and timing limits',()=>{
+  const id='bls:CES0000000001';
+  const dataRows=[{year:'2025',period:'M03',value:'159099'},{year:'2025',period:'M02',value:'158999'},
+    {year:'2025',period:'M01',value:'-'},{year:'2025',period:'M13',value:'90000'}];
+  const response={status:'REQUEST_SUCCEEDED',Results:{series:[{seriesID:'CES0000000001',data:dataRows}]}};
+  const snapshot=data.normalize(id,response);
+  assert.equal(snapshot.provenance.unit,'thousands of jobs');
+  assert.equal(snapshot.provenance.missing,1);
+  assert.ok(snapshot.observations.every(item=>item.availableAt===null));
+  assert.equal(alpha.discover(snapshot).latest.change,100);
+  assert.throws(()=>data.normalize('bls:CUUR0000SA0',response),/Unexpected BLS series/);
 });

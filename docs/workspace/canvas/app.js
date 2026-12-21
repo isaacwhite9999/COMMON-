@@ -139,7 +139,8 @@
           link.textContent = 'Official series';
           target.append(' · Retrieved ' + provenance.retrievedAt + ' · ', link);
         } else {
-          target.append(' · Simulated report ' + provenance.reportId + ' · ' + provenance.engine);
+          const type = provenance.kind === 'experiment' ? 'Experiment' : 'Simulated report';
+          target.append(' · ' + type + ' ' + provenance.reportId + ' · ' + provenance.engine);
         }
         target.hidden = false;
       }
@@ -323,6 +324,30 @@
     draw: visualize,
     release: target => window.Plotly?.purge(target)
   });
+  const experimentId=new URLSearchParams(location.search).get('experiment');
+  const openExperiment=get('open-experiment');
+  if(experimentId&&/^[a-f0-9-]{36}$/.test(experimentId)){
+    openExperiment.hidden=false;
+    openExperiment.onclick=async()=>{
+      let experiment;
+      await run(async()=>{
+        const workspace=CommonModel.load(localStorage.getItem('common-workspace-v1'));
+        experiment=workspace.projects.flatMap(project=>project.relationshipRuns||[]).find(run=>run.id===experimentId);
+        if(!experiment)throw Error('Experiment unavailable on this device.');
+        const source=CommonRelationship.canvasSource(experiment);
+        await load(source,'Relationship holdout · '+experiment.mode,{kind:'experiment',engine:experiment.version,reportId:experiment.id,
+          first:experiment.split,last:experiment.testLast});
+      });
+      if(!experiment || metadata?.provenance?.reportId!==experiment.id)return;
+      const chart=(title,y,chart,x)=>({kind:'chart',spec:{version:1,title,chart,x,y}});
+      await application.open({version:1,title:'Relationship holdout',inputs:[],calculations:[],panels:[
+        chart('Observed outcome','Observed','line','Date'),
+        chart('Fitted outcome','Fitted','line','Date'),
+        chart('Predictor and observed outcome','Observed','scatter','Predictor'),
+        {kind:'table',title:'Holdout observations',columns:['Date','Predictor','Observed','Fitted']}
+      ]});
+    };
+  }
   CommonCanvasAccount.mount({
     activeSnapshot: () => busy ? null : active,
     async openRevision(revision, current) {

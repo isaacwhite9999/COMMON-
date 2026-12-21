@@ -65,9 +65,9 @@ Q04.01 browser metadata, source isolation, and upgrade evidence are recorded in 
 
 - [ ] Q05.01 **Partial / implemented in branch** — Chronological SMA/buy-hold backtest, fee modeling, benchmark, holdout reports, trade logs and comparison
 - [ ] Q05.02 **Partial / implemented in branch** — Seeded block bootstrap, bounded walk-forward parameter sweep, OOS folds, training-only selection, regime diagnostics and source hashes
-- [ ] Q05.03 **Partial / implemented in branch** — Worker-based shared-cash multi-asset daily SMA backtesting with report reuse in Canvas. Custom strategy language, intraday and derivatives engines remain open.
+- [ ] Q05.03 **Partial / implemented in branch** — Worker-based shared-cash multi-asset daily SMA and trailing-return backtesting, combined signals, matched run comparison and report reuse in Canvas. Custom strategy language, intraday and derivatives engines remain open.
 - [ ] Q05.04 **Partial / implemented in branch** — Delayed fills, per-side commission and slippage, close-based stop and target, cash sizing and benchmark comparison. Leverage, margin, liquidity and attributable market impact remain open.
-- [ ] Q05.05 **Remaining** — Regime-conditioned simulations, sensitivity and stability, cross-validation, overfit and multiple-testing corrections, significance, survivorship and lookahead audits, independent reproduction
+- [ ] Q05.05 **Partial / implemented in branch** — Paired regression with fixed holdouts, error baselines and supplied release-time eligibility. Multiple regression, regime-conditioned tests, inference, multiple testing and survivorship remain open.
 - [ ] Q05.06 **Remaining** — Prop-firm scenario rules and pass probabilities, order flow, volume profile, footprint, bid/ask imbalance, CVD, heatmaps and session analysis on eligible data
 
 ### Q06 — Portfolio and fundamental intelligence (workstream 04/05)
@@ -147,3 +147,13 @@ X01.05, X01.06, Q01.07 and Q03.05 have tested infrastructure coverage for durabl
 ## COMMON Canvas expansion
 
 The [Canvas acceptance checklist](CANVAS_ACCEPTANCE.md) tracks the expansion individually alongside the existing 450 requirements. Canvas includes bounded browser-local visualization and an owner-scoped account revision library for consented specifications. The checklist distinguishes that evidence from hosted, licensed, collaborative and scientific validation work still open.
+
+## Paired research workflow
+
+Open a cross-source Alpha candidate and select Start Research. Relationship tests opens with the two saved dataset fingerprints and the same transformations used to discover the opportunity. Tests can also use uploaded CSVs. Specify `Date` or `Observation Date` and `Value` or `Close` for each source. Predictive mode requires explicit `Available At` UTC timestamps and a positive lag. Lags count matched observations in the selected alignment. Monthly change and year-over-year growth require the exact prior calendar period and carry the latest release time of their inputs.
+
+A single-predictor least-squares model trains once, using a chronological split. In predictive mode, the predictor must already be available at midnight UTC on the outcome observation date and the outcome must become available later. Training labels must have been released by the first holdout decision. The report records alignment, methodology, excluded observations, source fingerprints, training-mean baseline error, first-difference correlation and correlations for each half of the holdout. The public endpoint snapshots have unknown release times and are eligible for descriptive runs. User-supplied timestamps do not verify source vintages or revisions.
+
+Saved experiments can create a linked backtest on separate eligible price datasets, open a Canvas holdout application, export JSON or review a text summary for authenticated circle publishing. Research and experiment results are browser-local, including on shared browser profiles. Retain original input files to reproduce experiments run from uploads. The sharing transfer contains editable text and source fingerprints. Market observations, source files and browser credentials stay local.
+
+Verification includes [known answers and perturbations](../tests/workspace-relationship.test.cjs), [Alpha to strategy and Canvas](../tests/research-relationship-browser.test.mjs), [matched strategies](../tests/workspace-browser.test.mjs) and [permission-aware publishing](../tests/research-journey.test.mjs).

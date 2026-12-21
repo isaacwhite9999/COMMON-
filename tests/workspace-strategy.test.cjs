@@ -76,3 +76,19 @@ assert.equal(bounded.omittedExecutions,bounded.totals.executions-S.TRADE_LOG_LIM
 assert.equal(bounded.assets.reduce((sum,x)=>sum+x.executions,0),bounded.totals.executions);
 assert.ok(bounded.tradeLog.every(trade=>trade.signalDate<trade.executionDate));
 console.log('Multi-asset costs, funded sizing, delayed stops/targets, chronology and bounded execution logs passed');
+
+const dip=growing.map((close,i)=>i===29?180:close);
+const composed={...config,rule:'both',momentumPeriod:5,momentumThreshold:0};
+const combined=S.run([asset('trend',dip),asset('cash-only',flat)],composed);
+assert.equal(combined.version,'common-multiasset-rules-v2');
+assert.equal(combined.tradeLog[0].reason,'combined-entry');
+assert.equal(combined.tradeLog[0].signalDate,dates[35]);
+assert.equal(combined.tradeLog[0].executionDate,dates[36]);
+assert.equal(S.run([asset('trend',dip),asset('cash-only',flat)],config).tradeLog[0].executionDate,dates[35]);
+assert.equal(S.run([asset('trend',dip),asset('cash-only',flat)],{...composed,momentumThreshold:.9}).tradeLog.length,0);
+const pure=S.run([asset('trend',dip),asset('cash-only',flat)],{...composed,rule:'momentum'});
+assert.equal(pure.tradeLog[0].reason,'momentum-entry');
+const changeAfterSignal=dip.map((close,i)=>i<38?close:close*2);
+assert.deepEqual(S.run([asset('trend',changeAfterSignal),asset('cash-only',flat)],composed).tradeLog[0],combined.tradeLog[0]);
+assert.throws(()=>S.run([asset('trend',dip),asset('cash-only',flat)],{...composed,momentumPeriod:40}),/selected lookbacks/);
+assert.throws(()=>S.run([asset('trend',dip),asset('cash-only',flat)],{...composed,rule:'userScript'}),/supported entry/);

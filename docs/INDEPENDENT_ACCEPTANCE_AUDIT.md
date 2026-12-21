@@ -2,7 +2,7 @@
 
 Original audit baseline `aa0f89a` (design branch including integration), plus the messaging and Python control corrections in this audit. This is a source and disposable-test audit. Hosted identity, staging integrations, actual provider credentials, assistive technology, and live money were outside the verification environment.
 
-**Candidate granular totals** 92 verified, 3 unverified, 173 partial, 161 missing, 0 broken, 21 external gate.
+**Candidate granular totals** 93 verified, 3 unverified, 172 partial, 161 missing, 0 broken, 21 external gate.
 
 Verified = fully implemented and verified within the stated feature scope. Unverified = implemented but unverified. Partial = partially implemented. Missing = no matching working path found in the inspected domain. Broken = an existing path demonstrably fails. External gate = blocked by an external dependency or regulatory requirement. A prerequisite or numerical engine alone does not establish feature acceptance.
 
@@ -65,6 +65,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 
 - **A5** [Typed evidence tool](../supabase/functions/common-research-agent/evidence-tool.ts), [approval SQL and receipt fixtures](../tests/pg_project_assistant_runs_smoke.sql), [Chromium consent flow](../tests/project-assistant-browser.test.mjs)
 - **Q2** [Multi-asset engine](workspace/strategy.js), [numeric and chronology fixtures](../tests/workspace-strategy.test.cjs), [worker and Canvas handoff browser journey](../tests/workspace-browser.test.mjs)
+- **Q3** [Paired experiment engine](workspace/relationship.js), [known-answer and publication-time fixtures](../tests/workspace-relationship.test.cjs), [Alpha to Canvas browser journey](../tests/research-relationship-browser.test.mjs), [review and publish browser journey](../tests/research-journey.test.mjs)
 - **F3** [Bookmark policies and cap](../tests/pg_discussion_bookmarks_smoke.sql), [account bookmark and device adoption browser journey](../tests/discussion-feed-browser.test.mjs)
 - **G3** [Charter and polling contract](CIRCLE_GOVERNANCE_RULES.md), [snapshot SQL](../tests/pg_circle_governance_rules_smoke.sql), [charter Chromium journey](../tests/circle-governance-browser.test.mjs)
 - **FIN3** [Gated reconciliation service](../supabase/schema-drafts/external-journal.sql), [role and cents fixtures](../tests/pg_external_journal_smoke.sql), [competing reviewer and restore drill](../tests/recovery-drill.py), [Chromium workflow](../tests/capital-statement-browser.test.mjs)
@@ -168,7 +169,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-089 | Options data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-090 | Fixed income data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-091 | FX data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
-| QUANT-092 | Economic series and FRED-compatible sources | Partial | D2 | Shared public-series adapters add Treasury, BLS CPI-U and World Bank annual inflation to device-local research and Canvas. FRED, wider coverage and publication vintages remain open. |
+| QUANT-092 | Economic series and FRED-compatible sources | Partial | D2 | Shared public-series adapters serve Treasury bills, BLS CPI-U, BLS nonfarm payrolls and World Bank annual inflation to device-local research and Canvas. FRED, wider coverage and publication vintages remain open. |
 | QUANT-093 | Official SEC filing data | External gate | D | EDGAR adapter requires identified SEC contact and network/provider verification; tests cover disabled mode and fact selection. |
 | QUANT-094 | OHLCV normalization | Partial | D | Limited Treasury, CSV normalization, declared adjusted close, symbol registry or process cache; broader contract absent. |
 | QUANT-095 | Trade and quote data adapter | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
@@ -180,14 +181,14 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-101 | Symbol and instrument resolution | Partial | D | Limited Treasury, CSV normalization, declared adjusted close, symbol registry or process cache; broader contract absent. |
 | QUANT-102 | Exchange calendars and sessions | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-103 | Continuous futures and roll methodology | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
-| QUANT-104 | Point-in-time data and revisions | Partial | D2 | Browser-local comparison detects exact Treasury numeric revisions for overlapping dates across two fetched windows. Historical source vintages and broader point-in-time datasets remain open. |
+| QUANT-104 | Point-in-time data and revisions | Partial | D2 | Browser-local comparison detects numeric Treasury revisions. Paired experiments enforce explicitly supplied release times. Authoritative historical vintages and broader point-in-time datasets remain open. |
 | QUANT-105 | Data licensing entitlements | Missing | D | CSV and limited public-source adapters; no matching feed, reference-data or entitlement path |
 | QUANT-106 | Caching and deduplicated ingestion | Partial | D2 | Public-series requests coalesce and cache validated snapshots in the browser. The workspace deduplicates saved numeric CSVs by content hash. Shared server caching and durable ingestion remain open. |
 | QUANT-107 | SMA strategies | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-108 | Buy and hold benchmark | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-109 | Custom Python strategies | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-110 | Trading-language support where permitted | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-111 | Event-driven backtest engine | Partial | Q2 | The event loop schedules signals and fills at subsequent aligned daily closes. Intraday events, general strategy plugins and execution venue modeling remain open. |
+| QUANT-111 | Event-driven backtest engine | Partial | Q2 | The worker applies SMA, trailing-return and combined signals at aligned daily closes and schedules fills for the next close. Intraday events, custom strategy plugins and venue modeling remain open. |
 | QUANT-112 | Multi-asset backtests | Verified | Q2 | Project runs simulate two to six aligned historical series in a shared cash account, compare an equal-weight benchmark and save provenance. |
 | QUANT-113 | Intraday backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
 | QUANT-114 | Options backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
@@ -203,7 +204,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-124 | Trade logs | Verified | Q2 | Project reports show selected fills, date, reason, costs and cash, and retain the bounded trade log in JSON. |
 | QUANT-125 | Performance attribution | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-126 | Benchmark comparison | Verified | Q2 | Equal-weight benchmark uses the aligned holdout and the declared commission and slippage assumptions. |
-| QUANT-127 | Run comparisons and reproducibility | Partial | Q2 | Run JSON persists source digests, assumptions, engine version and aligned results and links equity to Canvas. Cross-run comparisons for this engine remain open. |
+| QUANT-127 | Run comparisons and reproducibility | Verified | Q2 | Chromium compares saved daily runs using identical source fingerprints, holdout dates and execution assumptions. Reports export inputs, engine version and results, with both strategy versions opening in Canvas. |
 | QUANT-128 | Chronological train/test split | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-129 | Walk-forward optimization | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-130 | Parameter grid sweeps | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
@@ -215,7 +216,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-136 | Time-series cross-validation | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-137 | Overfitting diagnostics | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-138 | Multiple-testing correction | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-139 | Lookahead tests | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
+| QUANT-139 | Lookahead tests | Verified | Q, Q3 | Perturbation tests keep earlier strategy decisions and fitted regression coefficients fixed. Predictive relationship tests reject missing availability and exclude late predictors and training labels unknown at the split. |
 | QUANT-140 | Survivorship-bias limitations and checks | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-141 | Statistical significance and uncertainty | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-142 | Factor diagnostics | Missing | Q | Chronological daily research engines; no matching simulation or validation method |

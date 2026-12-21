@@ -16,6 +16,9 @@
       unit:'percent', frequency:'annual', coverage:'Annual records from 1960. Endpoint includes missing years.',
       url:'https://api.worldbank.org/v2/country/USA/indicator/FP.CPI.TOTL.ZG?format=json&per_page=100',
       terms:'https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG' },
+    { id:'bls:CES0000000001', title:'U.S. total nonfarm employment, seasonally adjusted', provider:'Bureau of Labor Statistics',
+      unit:'thousands of jobs', frequency:'monthly', coverage:'Latest public API window',
+      url:'https://api.bls.gov/publicAPI/v2/timeseries/data/CES0000000001', terms:'https://www.bls.gov/bls/linksite.htm' },
   ].map(Object.freeze));
   const byId = new Map(catalog.map(series => [series.id, series]));
 
@@ -33,8 +36,19 @@
     return {observationDate:date, value:raw === null ? null : String(raw), availableAt:null};
   }
 
+  function blsMonthly(id, payload) {
+    const series = payload?.Results?.series;
+    if (payload?.status !== 'REQUEST_SUCCEEDED' || series?.length !== 1 ||
+        series[0]?.seriesID !== id || !Array.isArray(series[0].data) ||
+        !series[0].data.length || series[0].data.length > 60) throw Error('Unexpected BLS series.');
+    return series[0].data.filter(item => item.period !== 'M13').map(item => {
+      if (!/^\d{4}$/.test(item.year) || !/^M(0[1-9]|1[0-2])$/.test(item.period)) throw Error('Unexpected BLS period.');
+      return row(item.year+'-'+item.period.slice(1)+'-01',item.value==='-'?null:item.value);
+    });
+  }
+
   const adapters = new Map([
-    [catalog[0].id, payload => {
+    ['treasury:bills', payload => {
       if (!Array.isArray(payload?.data) || !payload.data.length || payload.data.length > 72)
         throw Error('Unexpected Treasury coverage window.');
       return payload.data.map(item => {
@@ -43,17 +57,8 @@
         return row(item.record_date,item.avg_interest_rate_amt);
       });
     }],
-    [catalog[1].id, payload => {
-      const series = payload?.Results?.series;
-      if (payload?.status !== 'REQUEST_SUCCEEDED' || series?.length !== 1 ||
-          series[0]?.seriesID !== 'CUUR0000SA0' || !Array.isArray(series[0].data) ||
-          !series[0].data.length || series[0].data.length > 60) throw Error('Unexpected BLS series.');
-      return series[0].data.filter(item => item.period !== 'M13').map(item => {
-        if (!/^\d{4}$/.test(item.year) || !/^M(0[1-9]|1[0-2])$/.test(item.period)) throw Error('Unexpected BLS period.');
-        return row(item.year+'-'+item.period.slice(1)+'-01',item.value==='-'?null:item.value);
-      });
-    }],
-    [catalog[2].id, payload => {
+    ['bls:CUUR0000SA0', payload => blsMonthly('CUUR0000SA0',payload)],
+    ['worldbank:USA:FP.CPI.TOTL.ZG', payload => {
       const [page, rows] = Array.isArray(payload) ? payload : [];
       if (Number(page?.pages) !== 1 || Number(page?.page) !== 1 || !Array.isArray(rows) ||
           Number(page.total) !== rows.length || !rows.length || rows.length > 200) throw Error('Unexpected World Bank page.');
@@ -62,7 +67,8 @@
           throw Error('Unexpected World Bank series.');
         return row(item.date+'-01-01',item.value);
       });
-    }]
+    }],
+    ['bls:CES0000000001', payload => blsMonthly('CES0000000001',payload)]
   ]);
 
   function normalize(id, payload, {from='', through='', retrievedAt=new Date().toISOString()}={}) {

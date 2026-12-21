@@ -4,7 +4,7 @@
   const catalog=CommonFinancialData.catalog;
   const client=CommonFinancialData.client();
   const key='common-workspace-v1';
-  let current, snapshot, sourceRow, busy=false;
+  let current, snapshot, sourceRow, comparisonRow, busy=false;
   const status=message=>{get('status').textContent=message;};
   const element=(tag,content)=>{
     const node=document.createElement(tag);
@@ -56,10 +56,11 @@
     get('question').textContent=rule.question;
     const signal=current.unusual?'Unusual observation in this sample':
       baseline?.score!=null?'Change within the configured screening threshold':'Robust score unavailable';
-    get('observation').textContent=signal+' · '+latest.date+' · '+latest.change.toPrecision(5)+
-      (rule.transform==='year-over-year'?'% year over year.':' percentage points.')+' Screening only.';
+    get('observation').textContent=current.pairedScreen ?
+      'Descriptive correlation '+current.pairedScreen.association.toPrecision(4)+' across '+current.pairedScreen.pairs+' matched months.' : signal+' · '+latest.date+' · '+latest.change.toPrecision(5)+
+      (rule.transform==='year-over-year'?'% year over year.':p.unit==='thousands of jobs'?' thousand jobs.':' percentage points.')+' Screening only.';
     get('mechanism').textContent=rule.mechanism;
-    get('method').textContent=CommonAlpha.plan(current,sourceRow.sha256);
+    get('method').textContent=researchPlan();
     get('relationships').replaceChildren(...current.relationships.map(edge=>{
       const item=element('li',edge.from+' → '+edge.to+' · '+edge.relation+' · '+edge.type+' · ');
       item.append(link('Evidence',edge.source));
@@ -77,12 +78,13 @@
   }
 
   function clearBriefing(){
-    current=snapshot=sourceRow=null;
+    current=snapshot=sourceRow=comparisonRow=null;
     get('briefing').hidden=true;
   }
 
-  async function openBriefing(data,result){
+  async function openBriefing(data,result,comparison){
     const inspected=await CommonData.inspectObservation(data);
+    comparisonRow=comparison?await CommonData.inspectObservation(comparison):null;
     current=result; snapshot=data; sourceRow=inspected;
     get('rejection-reason').value='';
     show();
@@ -123,6 +125,16 @@
       try{
         const result=await CommonAlpha.scan(catalog,id=>client.load(id));
         renderScan(result);
+        const paired=CommonAlpha.inflationAndBills(result);
+        if(paired){
+          const card=element('article','');
+          card.append(element('h3','Cross-source relationship'),element('p',paired.hypothesis.rule.question),
+            button('Review cross-source hypothesis',()=>void run(async()=>{
+              clearBriefing();
+              await openBriefing(paired.snapshot,paired.hypothesis,paired.comparison);
+            })));
+          get('scan-results').prepend(card);
+        }
         const unavailable=result.filter(item=>item.category==='unavailable').length;
         const unusual=result.filter(item=>item.category==='unusual').length;
         scanStatus.textContent=(result.length-unavailable)+' of '+result.length+' sources screened · '+unusual+' unusual · '+unavailable+
@@ -142,26 +154,35 @@
     });
   }
 
+  function researchPlan(){
+    return CommonAlpha.plan(current,sourceRow.sha256)+
+      (comparisonRow?'\nOutcome snapshot SHA-256 '+comparisonRow.sha256:'');
+  }
+
   function workspace(){return CommonModel.load(localStorage.getItem(key));}
   function entries(state){return Array.isArray(state.alphaBriefs)?state.alphaBriefs:[];}
   function record(outcome){
     const model=workspace(), previous=entries(model);
     const existing=previous.find(item=>item.id===current.id);
-    const entry={id:current.id,question:current.rule.question,outcome,plan:CommonAlpha.plan(current,sourceRow.sha256),
-      sourceDigest:sourceRow.sha256,date:current.latest.date,projectId:existing?.projectId??null,
+    const comparisonDigest=comparisonRow?.sha256||null;
+    const entry={id:current.id,question:current.rule.question,outcome,plan:researchPlan(),
+      sourceDigest:sourceRow.sha256,comparisonDigest,date:current.latest.date,projectId:existing?.projectId??null,
       reason:outcome==='Rejected'?get('rejection-reason').value.trim().slice(0,500):'',
       revisions:Array.isArray(existing?.revisions)?existing.revisions:[]};
-    if(existing&&existing.sourceDigest!==entry.sourceDigest){
-      entry.revisions=[{digest:existing.sourceDigest,plan:existing.plan},...entry.revisions].slice(0,3);
+    if(existing&&(existing.sourceDigest!==entry.sourceDigest||(existing.comparisonDigest||null)!==comparisonDigest)){
+      entry.revisions=[{digest:existing.sourceDigest,comparisonDigest:existing.comparisonDigest||null,plan:existing.plan},...entry.revisions].slice(0,3);
     }
     if(outcome==='Active'){
+      const sources={predictor:sourceRow.id,...(comparisonRow?{outcome:comparisonRow.id,calendar:'month',xTransform:'year-growth',yTransform:'month-change',lag:0}:{})};
       const oldProject=model.projects.find(item=>item.id===entry.projectId||item.alphaHypothesis===current.id);
       if(oldProject){
+        oldProject.researchSources={...oldProject.researchSources,...sources};
         entry.projectId=oldProject.id;
       } else {
         const project=CommonModel.project(current.rule.question.slice(0,120));
         project.notes=entry.plan;
         project.alphaHypothesis=current.id;
+        project.researchSources=sources;
         entry.projectId=project.id;
         model.projects.push(project);
       }
@@ -211,6 +232,7 @@
   get('refresh').onclick=()=>void generate(true);
   get('start').onclick=()=>void run(async()=>{
     await CommonData.put(sourceRow);
+    if(comparisonRow)await CommonData.put(comparisonRow);
     const saved=record('Active');
     location.assign('../#research/'+encodeURIComponent(saved.projectId)+'/notes');
   });
@@ -221,7 +243,7 @@
     location.assign('../canvas/?dataset='+encodeURIComponent(sourceRow.id));
   });
   get('export').onclick=()=>void run(async()=>{
-    const payload={version:1,hypothesis:current,sha256:sourceRow.sha256,observations:snapshot.observations};
+    const payload={version:1,hypothesis:current,sha256:sourceRow.sha256,observations:snapshot.observations,comparison:comparisonRow?.provenance||null,comparisonSha256:comparisonRow?.sha256||null};
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
     const download=link('Download evidence',url);
     download.download='common-alpha-evidence.json';

@@ -206,8 +206,36 @@ try {
   await page.locator('.navbar').getByRole('button',{name:'Research',exact:true}).click();
   await page.getByRole('link',{name:'Research SPY'}).click();
   assert.equal(await page.getByLabel('Instrument (optional)').inputValue(),'SPY');
+  await page.goto(new URL('workspace/#research',base).href);
+  await page.getByLabel('Project name').fill('Paired study');
+  await page.getByRole('button',{name:'Create project'}).click();
+  await page.getByRole('link',{name:'Relationship tests'}).click();
+  const form=page.locator('form[data-form^="relationship-run"]');
+  for(const [side,factor] of [['predictor',1],['outcome',2]]){
+    const rows=Array.from({length:30},(_,index)=>[
+      new Date(Date.UTC(2024,0,index+1)).toISOString().slice(0,10),factor*index
+    ].join(','));
+    await form.locator('[name='+side+'Csv]').setInputFiles({name:'private-'+side+'.csv',mimeType:'text/csv',
+      buffer:Buffer.from('Date,Value\n'+rows.join('\n'))});
+  }
+  await page.getByRole('button',{name:'Run relationship test'}).click();
+  await page.getByRole('heading',{name:'Relationship evidence'}).waitFor();
+  await page.getByRole('button',{name:'Review summary for sharing'}).click();
+  const pairedSummary=await page.getByLabel('Research summary').inputValue();
+  assert.match(pairedSummary,/Holdout RMSE 0/);
+  assert.doesNotMatch(pairedSummary,/private-predictor|private-outcome|Date,Value/);
+  await page.getByRole('button',{name:'Continue to Community'}).click();
+  await page.getByRole('button',{name:'Review research draft'}).click();
+  assert.equal(await page.evaluate(()=>journey.calls.length),0);
+  await page.getByLabel('Private circle').selectOption(circle);
+  await page.evaluate(()=>{journey.reject=false});
+  await page.getByRole('button',{name:'Publish to circle'}).click();
+  await page.getByRole('heading',{name:'Relationship test · Paired study'}).waitFor();
+  const [pairedCall]=await page.evaluate(()=>journey.calls);
+  assert.equal(pairedCall.circle_id,circle);
+  assert.equal(pairedCall.discussion_body,pairedSummary);
   assert.deepEqual(failures,[]);
-  console.log('PASS real backtest, signed-out reviewer, explicit private recipient, retry, publication, nonbinding poll, gated accounting, scoped chat deletion, unread state, incremental delivery and reconnect');
+  console.log('PASS backtest and paired experiment, signed-out reviewer, explicit private recipient, retry, publication, nonbinding poll, gated accounting, scoped chat deletion, unread state, incremental delivery and reconnect');
 } finally {
   await browser.close();
 }

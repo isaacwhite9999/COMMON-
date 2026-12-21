@@ -178,7 +178,7 @@
       setTimeout(() => URL.revokeObjectURL(url),1000);
     });
     try { list(); } catch (error) { report(error.message); }
-    return {reset};
+    return {reset,open: spec=>run(()=>render(spec))};
   }
 
   window.CommonCanvasApplicationUI = Object.freeze({mount});

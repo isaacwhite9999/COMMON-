@@ -5,11 +5,16 @@
  root.CommonStrategy=api;
 })(globalThis,function(Engine){
 'use strict';
-const VERSION='common-multiasset-sma-v1';
+const VERSION='common-multiasset-sma-v1', RULE_VERSION='common-multiasset-rules-v2';
 const MAX_ASSETS=6,MAX_BARS=5000,TRADE_LOG_LIMIT=250;
 
 function configure(input){
- const {fast,slow,holdout,capital,size,commissionBps,slippageBps,stopLoss,takeProfit}=input;
+ const {fast,slow,holdout,capital,size,commissionBps,slippageBps,stopLoss,takeProfit,
+  rule='trend',momentumPeriod=20,momentumThreshold=0}=input;
+ if(!['trend','momentum','both'].includes(rule))throw Error('Choose a supported entry and exit rule.');
+ if(!Number.isInteger(momentumPeriod)||momentumPeriod<2||momentumPeriod>200||
+    !Number.isFinite(momentumThreshold)||momentumThreshold<0||momentumThreshold>1)
+  throw Error('Momentum needs a 2–200 close lookback and a threshold between 0 and 100%.');
  if(!Number.isInteger(fast)||!Number.isInteger(slow)||fast<2||slow<=fast||slow>200)
   throw Error('Use an integer fast SMA of at least 2 and a larger slow SMA of at most 200.');
  const bounds=[
@@ -20,7 +25,8 @@ function configure(input){
  for(const [value,min,max,label] of bounds){
   if(!Number.isFinite(value)||value<min||value>max)throw Error(label+' is outside the supported range.');
  }
- return {fast,slow,holdout,capital,size,commissionBps,slippageBps,stopLoss,takeProfit};
+ return {fast,slow,holdout,capital,size,commissionBps,slippageBps,stopLoss,takeProfit,
+  ...(rule==='trend'?{}:{rule,momentumPeriod,momentumThreshold})};
 }
 
 function align(assets){
@@ -53,9 +59,10 @@ function average(prices,end,length){
 function run(assets,input={}){
  const config=configure(input);
  const {dates,prices}=align(assets);
- const {capital,fast,slow,holdout,size,stopLoss,takeProfit}=config;
+ const {capital,fast,slow,holdout,size,stopLoss,takeProfit,rule='trend',momentumPeriod,momentumThreshold}=config;
  const cut=Math.floor(dates.length*(1-holdout));
- if(cut<slow||dates.length-cut<15)throw Error('The common dates must cover the slow SMA and at least 15 holdout closes.');
+ const warmup=Math.max(rule==='momentum'?0:slow,rule==='trend'?0:momentumPeriod+1);
+ if(cut<warmup||dates.length-cut<15)throw Error('The common dates must cover the selected lookbacks and at least 15 holdout closes.');
  const commissionRate=config.commissionBps/10000,slippageRate=config.slippageBps/10000;
  const positions=assets.map(()=>({units:0,basis:0,entry:-1,cooldown:false}));
  let cash=capital,priorEquity=capital,priorBenchmark=capital;
@@ -69,15 +76,18 @@ function run(assets,input={}){
  function signal(index){
   return positions.flatMap((position,i)=>{
    const price=prices[i][index];
-   const bullish=average(prices[i],index,fast)>average(prices[i],index,slow);
+   const trend=rule==='momentum'||average(prices[i],index,fast)>average(prices[i],index,slow);
+   const momentum=rule==='trend'||price/prices[i][index-momentumPeriod]-1>momentumThreshold;
+   const bullish=trend&&momentum;
+   const reason=rule==='both'?'combined':rule;
    if(!bullish)position.cooldown=false;
    if(position.units>0){
     const move=price/position.basis-1;
     if(index>position.entry&&stopLoss>0&&move<=-stopLoss)return [{i,reason:'stop-loss',side:'sell'}];
     if(index>position.entry&&takeProfit>0&&move>=takeProfit)return [{i,reason:'profit-target',side:'sell'}];
-    if(!bullish)return [{i,reason:'trend-exit',side:'sell'}];
+    if(!bullish)return [{i,reason:reason+'-exit',side:'sell'}];
    }else if(bullish&&!position.cooldown){
-    return [{i,reason:'trend-entry',side:'buy'}];
+    return [{i,reason:reason+'-entry',side:'buy'}];
    }
    return [];
   });
@@ -93,7 +103,7 @@ function run(assets,input={}){
    Object.assign(position,{units,basis:fill,entry:index});
   }else{
    cash+=notional-commission;
-   Object.assign(position,{units:0,basis:0,entry:-1,cooldown:reason!=='trend-exit'});
+   Object.assign(position,{units:0,basis:0,entry:-1,cooldown:reason==='stop-loss'||reason==='profit-target'});
   }
   totals.executions++;totals.commission+=commission;totals.slippage+=slippage;
   totals.grossCloseNotional+=units*close;
@@ -136,7 +146,7 @@ function run(assets,input={}){
   executions:strategyAssetTotals[i].executions,commission:strategyAssetTotals[i].commission,slippage:strategyAssetTotals[i].slippage,
  }));
  return {
-  version:VERSION,config,
+  version:rule==='trend'?VERSION:RULE_VERSION,config,
   assets:assetsReport,firstCommonDate:dates[0],warmupThrough:dates[cut-1],
   testFrom:dates[cut],testThrough:dates.at(-1),matchedCloses:dates.length,testDates:dates.slice(cut),
   metrics:Engine.stats(strategyReturns,0),benchmark:Engine.stats(benchmarkReturns,0),

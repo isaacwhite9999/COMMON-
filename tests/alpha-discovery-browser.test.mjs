@@ -18,6 +18,7 @@ try {
     return route.fulfill({json:{data},headers:{'Access-Control-Allow-Origin':'*'}});
   });
   await page.route(url=>url.hostname==='api.bls.gov',route=>{
+    if(route.request().url().endsWith('CES0000000001'))return route.fulfill({status:429,body:'rate limited',headers:{'Access-Control-Allow-Origin':'*'}});
     blsRequests++;
     const data=Array.from({length:26},(_,i)=>({year:String(2023+Math.floor(i/12)),
       period:'M'+String(i%12+1).padStart(2,'0'),value:'100'}));
@@ -34,7 +35,7 @@ try {
   assert.equal(requests,0);
   assert.equal(blsRequests+wbRequests,0);
   await page.getByRole('button',{name:'Scan available data'}).click();
-  await page.locator('#scan-status').filter({hasText:'2 of 3 sources screened'}).waitFor();
+  await page.locator('#scan-status').filter({hasText:'2 of 4 sources screened'}).waitFor();
   assert.equal(requests,1);
   assert.equal(blsRequests,1);
   assert.equal(wbRequests,1);
