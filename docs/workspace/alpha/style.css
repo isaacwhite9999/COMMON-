@@ -8,4 +8,7 @@
 .alpha summary { cursor: pointer; }
 .alpha-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .8rem; }
 .alpha #history > div { padding-block: .8rem; border-top: 1px solid var(--line); }
+.alpha #scan-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: .8rem; }
+.alpha #scan-results article { min-width: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .5rem; overflow-wrap: anywhere; }
+.alpha #scan-results h3 { margin-top: 0; }
 @media (max-width: 760px) { .alpha-layout { grid-template-columns: minmax(0, 1fr); } }

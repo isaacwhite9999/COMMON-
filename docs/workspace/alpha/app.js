@@ -76,14 +76,69 @@
     status('Briefing generated. Review the methodology and publication-time limitations.');
   }
 
+  function clearBriefing(){
+    current=snapshot=sourceRow=null;
+    get('briefing').hidden=true;
+  }
+
+  async function openBriefing(data,result){
+    const inspected=await CommonData.inspectObservation(data);
+    current=result; snapshot=data; sourceRow=inspected;
+    get('rejection-reason').value='';
+    show();
+  }
+
+  function renderScan(results){
+    const target=get('scan-results');
+    target.replaceChildren();
+    const titles={unusual:'Unusual in its own sample','within-threshold':'Within screening threshold',unscored:'Robust score unavailable',unavailable:'Unavailable'};
+    for(const result of results){
+      const card=element('article','');
+      card.append(element('h3',result.title),element('p',titles[result.category]));
+      if(result.category==='unavailable'){
+        card.append(element('p',result.message));
+      }else{
+        const h=result.hypothesis,p=h.provenance;
+        card.append(element('p',h.rule.question),
+          element('p','Latest comparable observation: '+h.latest.date+' · '+p.frequency+' · Provider coverage through '+p.last),
+          button('Review hypothesis',()=>void run(async()=>{
+            clearBriefing();
+            status('Preparing the screened source snapshot…');
+            await openBriefing(result.snapshot,h);
+            get('question').scrollIntoView({block:'nearest'});
+            get('question').focus();
+          })));
+      }
+      target.append(card);
+    }
+  }
+
+  function scan(){
+    return run(async()=>{
+      const scanStatus=get('scan-status');
+      get('scan-results').replaceChildren();
+      clearBriefing();
+      status('Review a candidate from the scan or generate a single-source briefing.');
+      scanStatus.textContent='Screening reviewed public series…';
+      try{
+        const result=await CommonAlpha.scan(catalog,id=>client.load(id));
+        renderScan(result);
+        const unavailable=result.filter(item=>item.category==='unavailable').length;
+        const unusual=result.filter(item=>item.category==='unusual').length;
+        scanStatus.textContent=(result.length-unavailable)+' of '+result.length+' sources screened · '+unusual+' unusual · '+unavailable+
+          ' unavailable. Categories are not comparable significance or return estimates.';
+      }catch(error){
+        scanStatus.textContent=error.message||'Catalog scan failed. Try again.';
+      }
+    });
+  }
+
   function generate(refresh) {
     return run(async()=>{
+      clearBriefing();
       status('Requesting selected public observations…');
       const data=await client.load(get('series').value,{from:get('from-date').value,through:get('through-date').value,refresh});
-      const result=CommonAlpha.discover(data);
-      const saved=await CommonData.inspectObservation(data);
-      current=result; snapshot=data; sourceRow=saved;
-      show();
+      await openBriefing(data,CommonAlpha.discover(data));
     });
   }
 
@@ -150,6 +205,7 @@
     }
   }
   get('source-search').oninput=fillSources;
+  get('scan').onclick=()=>void scan();
   get('series').onchange=fillSources;
   get('discovery').onsubmit=event=>{event.preventDefault();void generate(false);};
   get('refresh').onclick=()=>void generate(true);

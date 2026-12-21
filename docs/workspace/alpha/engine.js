@@ -111,5 +111,32 @@
     ].join('\n\n');
   }
 
-  return {rules,discover,plan};
+  // Compare screening categories, not score magnitudes across unlike frequencies.
+  // These are investigation candidates, not forecasts or significance rankings.
+  async function scan(catalog,load){
+    if(!Array.isArray(catalog)||typeof load!=='function')throw Error('A source catalog and loader are required.');
+    const eligible=catalog.filter(item=>item&&Object.hasOwn(rules,item.id));
+    if(!eligible.length||eligible.length>12||new Set(eligible.map(item=>item.id)).size!==eligible.length)
+      throw Error('Use a bounded catalog of distinct reviewed series.');
+    const results=[];
+    // Never launch an unbounded fan-out as the catalog grows.
+    for(let offset=0;offset<eligible.length;offset+=3){
+      const batch=eligible.slice(offset,offset+3);
+      results.push(...await Promise.all(batch.map(async item=>{
+        try{
+          const snapshot=await load(item.id);
+          if(snapshot?.provenance?.id!==item.id)throw Error('Source identity did not match the request.');
+          const hypothesis=discover(snapshot);
+          const category=hypothesis.unusual?'unusual':Number.isFinite(hypothesis.baseline?.score)?'within-threshold':'unscored';
+          return {id:item.id,title:item.title,category,hypothesis,snapshot};
+        }catch(error){
+          return {id:item.id,title:item.title,category:'unavailable',message:String(error?.message||'Source could not be screened.').slice(0,200)};
+        }
+      })));
+    }
+    const order={'unusual':0,'within-threshold':1,'unscored':2,'unavailable':3};
+    return results.sort((a,b)=>order[a.category]-order[b.category]||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+  }
+
+  return {rules,discover,plan,scan};
 });

@@ -12,7 +12,14 @@
 <main id="main" class="alpha main">
 <nav aria-label="Research tools"><a href="../#research">Research workspace</a> · <a href="../#datasets">Dataset library</a></nav>
 <h1>Alpha Discovery</h1>
-<p class="muted">Find research questions from public economic observations. Rule-based screening runs in this browser.</p>
+<p class="muted">Discover research questions from public economic data, even when you do not have a hypothesis yet.</p>
+<section class="panel" aria-labelledby="scan-title">
+<h2 id="scan-title">Discover research opportunities</h2>
+<p class="muted">Screen every eligible public series in its returned coverage window. Results identify hypotheses to investigate, not predictions, investment recommendations or statistically significant relationships. This manual scan uses the catalog, independently of the source search and date filters below.</p>
+<button type="button" class="primary" id="scan">Scan available data</button>
+<p id="scan-status" role="status">No scan has run on this page.</p>
+<div id="scan-results"></div>
+</section>
 <div class="alpha-layout">
 <section class="panel">
 <h2>Source catalog</h2>
@@ -31,7 +38,7 @@
 <h2>Research briefing</h2>
 <p id="status" role="status">Choose a public series to begin.</p>
 <div id="briefing" hidden>
-<h3 id="question"></h3><p id="observation"></p><p id="mechanism"></p>
+<h3 id="question" tabindex="-1"></h3><p id="observation"></p><p id="mechanism"></p>
 <details><summary>Method, alternatives and rejection criteria</summary><pre id="method"></pre></details>
 <details><summary>Relationship evidence</summary><ul id="relationships"></ul></details>
 <details><summary>Screening criteria</summary><ul id="criteria"></ul></details>
