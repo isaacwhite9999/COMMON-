@@ -37,10 +37,10 @@ The [independent acceptance audit](INDEPENDENT_ACCEPTANCE_AUDIT.md) cross-refere
 
 ### Q02 — Research IDE (workstream 03)
 
-- [ ] Q02.01 **Partial / implemented in branch** — Browser-local project lifecycle, filters, notes and full JSON export. The authenticated Studio has separate account projects.
-- [ ] Q02.02 **Partial / implemented in branch** — Text file explorer, relative paths, revision history and restore; basic source editor with line numbers, find, go-to-line and indentation; verify editor browser regression
-- [ ] Q02.03 **Remaining** — Professional syntax highlighting, language services, autocomplete, linting and diagnostics
-- [ ] Q02.04 **Partial / implemented in branch** — Browser-local cross-file search and reviewed replacement. AI inline edits, broader diff review, tabs and full terminal/editor ergonomics remain open.
+- [ ] Q02.01 **Partial / implemented in branch** — Local project lifecycle remains available. An explicit upload creates an account revision on the existing Research Studio identity. Browser and PostgreSQL tests cover reopening, owner isolation, stale writes and restoring prior revisions.
+- [ ] Q02.02 **Partial / implemented in branch** — Text file explorer, relative paths, revision history and restore, side-by-side review, file tabs and source draft recovery.
+- [ ] Q02.03 **Partial / implemented in branch** — Python and SQL lexical highlighting and keyword suggestions. Symbol completion, linting and language diagnostics remain open.
+- [ ] Q02.04 **Partial / implemented in branch** — Cross-file search and reviewed replacement remain available. Account assistant drafts can create reviewed Python files for separate approval and execution. Inline edits, richer diffs and full terminal ergonomics remain open.
 - [ ] Q02.05 **Partial / implemented in branch** — Browser-local templates, project duplication and versioned source bundles. Complete project import, Git, sharing and collaborative editing remain open.
 
 ### Q03 — Compute and notebooks (workstream 03)
@@ -157,3 +157,13 @@ A single-predictor least-squares model trains once, using a chronological split.
 Saved experiments can create a linked backtest on separate eligible price datasets, open a Canvas holdout application, export JSON or review a text summary for authenticated circle publishing. Research and experiment results are browser-local, including on shared browser profiles. Retain original input files to reproduce experiments run from uploads. The sharing transfer contains editable text and source fingerprints. Market observations, source files and browser credentials stay local.
 
 Verification includes [known answers and perturbations](../tests/workspace-relationship.test.cjs), [Alpha to strategy and Canvas](../tests/research-relationship-browser.test.mjs), [matched strategies](../tests/workspace-browser.test.mjs) and [permission-aware publishing](../tests/research-journey.test.mjs).
+
+## Account research workspace
+
+A user can keep a device project local or review an upload under **Account storage**. An approved upload creates a private Research Studio identity. The original device project stays available. Reopen the account copy from **Account projects** on another signed-in browser. Account documents support notes, source files with revisions, notebook inputs and dataset fingerprints. Relationship results and Python execution records require their own content selections. Dataset-library CSV bytes, notebook outputs and portfolio simulations stay on the device. Project source files may include CSV text and are disclosed in the upload review. Repeated saves append owner-scoped revisions using a revision precondition. The database retains eight revisions and caps the account IDE library at twelve documents.
+
+Studio assistant conversations use the same workspace ID. Saved assistant drafts with a single Python code block can be reviewed as a new source file. Model calls still use the existing consent and provider gate. Running reviewed code still requires explicit approval in the browser sandbox. The revision-scoped Canvas handoff reads only the requested experiment and clears a displayed account source when the member identity changes. The holdout check independently recalculates fitted values and both error measurements from the stored rows, and checks order and supplied release times.
+
+The current editor keeps active account edits and tab state in memory. Saving an account revision is deliberate. Stale writes retain unsaved edits until the user chooses to export or open another revision. Device source drafts use tab-local storage. Local project import remains source-bundle-based. Account-scoped market-data snapshots, notebook outputs, broader analytical artifacts, collaborative editing and persistent kernels remain open.
+
+Evidence comes from [the account journey](../tests/workspace-account-browser.test.mjs), [PostgreSQL checks](../tests/pg_workspace_document_smoke.sql) and [editor interactions](../tests/workspace-source-editor-browser.test.mjs).

@@ -7,6 +7,7 @@
   const figure = get('figure');
   const status = get('status');
   let application;
+  let releaseWorker, experimentOwner, metadataPrivate = false;
   let worker, metadata, active, selected, busy = false, plotLibrary, accountDerived = false;
 
   function report(text) { status.textContent = text; }
@@ -55,6 +56,7 @@
       function finish(error, result) {
         clearTimeout(timer);
         current.onmessage = current.onerror = null;
+        if (worker === current) releaseWorker = null;
         if (error) reject(Error(error));
         else resolve(result);
       }
@@ -70,6 +72,7 @@
         window.Plotly?.purge(figure);
         finish('Canvas computation timed out. Reload the source.');
       }, 10_000);
+      releaseWorker=()=>finish('Account research request was cancelled.');
       current.onmessage = ({ data }) => {
         if (data.id === id) finish(data.error, data.result);
       };
@@ -113,7 +116,8 @@
     get('rows').replaceChildren(table);
     get('sample').hidden = false;
   }
-  async function load(source, name, provenance) {
+  async function load(source, name, provenance, isPrivate = false) {
+    metadataPrivate = isPrivate;
     get('provenance').hidden = true;
     active = selected = metadata = null;
     accountDerived = false;
@@ -324,19 +328,71 @@
     draw: visualize,
     release: target => window.Plotly?.purge(target)
   });
-  const experimentId=new URLSearchParams(location.search).get('experiment');
+  const params = new URLSearchParams(location.search);
+  const experimentId = params.get('experiment');
+  const workspaceId = params.get('workspace');
+  const revisionNumber = Number(params.get('revision'));
+  const validId = value => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value || '');
+  let researchClient, accountEpoch = 0;
+  function clearPrivateSource() {
+    if (!metadataPrivate) return;
+    metadataPrivate = false;
+    releaseWorker?.();
+    worker?.terminate();
+    worker = null;
+    active = selected = metadata = null;
+    application?.reset(null);
+    get('rows').replaceChildren();
+    get('source').textContent = 'Account changed. The research source was cleared.';
+    get('sample').hidden = get('provenance').hidden = true;
+    window.Plotly?.purge(figure);
+    builder.reset();
+    fields();
+    availability();
+    get('spec').value = '';
+  }
+  async function accountExperiment() {
+    if (!validId(workspaceId) || !Number.isSafeInteger(revisionNumber) || revisionNumber<1)
+      throw Error('The account experiment reference is invalid.');
+    if (!researchClient) {
+      researchClient = await CommonSession.loadMemberClient();
+      if (!researchClient) throw Error('Account research is unavailable in this preview.');
+      researchClient.auth.onAuthStateChange((_event,session)=>{
+        const next = session?.user?.id || null;
+        if (experimentOwner === next) return;
+        experimentOwner = next;
+        accountEpoch++;
+        clearPrivateSource();
+      });
+      const initial = accountEpoch;
+      const {data,error} = await researchClient.auth.getSession();
+      if (error) throw Error('Account sign-in could not be read.');
+      if (initial===accountEpoch) experimentOwner = data.session?.user?.id || null;
+    }
+    if (!experimentOwner) throw Error('Sign in to open a private research experiment.');
+    const started = accountEpoch;
+    const {data,error} = await researchClient.rpc('research_workspace_relationship_v1',{
+      target:workspaceId,revision_number:revisionNumber,experiment:experimentId
+    });
+    if (started!==accountEpoch) throw Error('Account research request was cancelled.');
+    if (error || data?.id!==experimentId) throw Error('This experiment is unavailable to the current account.');
+    return data;
+  }
   const openExperiment=get('open-experiment');
-  if(experimentId&&/^[a-f0-9-]{36}$/.test(experimentId)){
+  if(validId(experimentId)){
     openExperiment.hidden=false;
     openExperiment.onclick=async()=>{
       let experiment;
       await run(async()=>{
-        const workspace=CommonModel.load(localStorage.getItem('common-workspace-v1'));
-        experiment=workspace.projects.flatMap(project=>project.relationshipRuns||[]).find(run=>run.id===experimentId);
-        if(!experiment)throw Error('Experiment unavailable on this device.');
+        if(workspaceId) experiment = await accountExperiment();
+        else {
+          const workspace=CommonModel.load(localStorage.getItem('common-workspace-v1'));
+          experiment=workspace.projects.flatMap(project=>project.relationshipRuns||[]).find(run=>run.id===experimentId);
+          if(!experiment)throw Error('Experiment unavailable on this device.');
+        }
         const source=CommonRelationship.canvasSource(experiment);
         await load(source,'Relationship holdout · '+experiment.mode,{kind:'experiment',engine:experiment.version,reportId:experiment.id,
-          first:experiment.split,last:experiment.testLast});
+          first:experiment.split,last:experiment.testLast},Boolean(workspaceId));
       });
       if(!experiment || metadata?.provenance?.reportId!==experiment.id)return;
       const chart=(title,y,chart,x)=>({kind:'chart',spec:{version:1,title,chart,x,y}});

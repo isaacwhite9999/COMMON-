@@ -8,6 +8,8 @@ const engine=window.COMMON_RESEARCH_ENGINE;
 const exercises=window.CommonResearchExercises;
 const glossary=window.CommonResearchGlossary;
 const requestedSymbol=new URLSearchParams(location.search).get('symbol')||'';
+const requestedProject=new URLSearchParams(location.search).get('project');
+let projectFromLink=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestedProject||'')?requestedProject:null;
 let projectSymbol=/^[A-Z][A-Z0-9.-]{0,11}$/.test(requestedSymbol)?requestedSymbol:'';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -106,7 +108,8 @@ function workspaces(){
  return hdr('Research projects','Each research question has a private, persistent workspace.')+
  '<div class="lab-card"><div class="lab-split"><h2>Your projects</h2>'+action('New research project','new-project')+'</div>'+
  (state.projects.length?'<div class="lab-item-list">'+state.projects.map(projectCard).join('')+'</div>':'<div class="lab-empty">Nothing saved yet. Create a project to begin.</div>')+'</div>'+
- (p?'<div class="lab-card"><div class="lab-split"><h2>Workspace notes</h2>'+action('Project research assistant','project-assistant',true)+'</div><p>Describe a hypothesis and why it might fail. No trade is placed.</p>'+
+ (p?'<div class="lab-card"><div class="lab-split"><h2>Workspace notes</h2>'+action('Project research assistant','project-assistant',true)+
+  ' <a class="lab-button secondary" href="../workspace/#research/account/'+encodeURIComponent(p.id)+'">Open IDE project</a></div><p>Describe a hypothesis and why it might fail. No trade is placed.</p>'+
  '<form id="notes-form" class="lab-form"><label class="lab-label">Project title<input class="lab-input" name="title" minlength="3" maxlength="110" required value="'+esc(p.title)+'"></label>'+
  '<label class="lab-label">Falsifiable hypothesis<textarea class="lab-input" name="hypothesis" maxlength="5000" rows="4" placeholder="Example: Trend-following on this asset produces better out-of-sample risk-adjusted results than buy-and-hold after fees.">'+esc(p.hypothesis)+'</textarea></label>'+
  '<label class="lab-label">Observations and counterarguments<textarea class="lab-input" name="notes" maxlength="12000" rows="5">'+esc(p.research_notes)+'</textarea></label>'+
@@ -348,6 +351,8 @@ async function refresh(){
  ]);
  if(session?.user?.id!==uid)return;
  state.projects=p;state.progress=progress;
+ if(projectFromLink&&p.some(project=>project.id===projectFromLink))state.selected=projectFromLink;
+ projectFromLink=null;
  if(state.selected&&!p.some(x=>x.id===state.selected))state.selected=null;
  if(!state.selected&&p.length)state.selected=p[0].id;
  await loadRuns();
@@ -449,7 +454,7 @@ async function dispatch(action,element){
   await loadRuns();state.view='workspaces';render();return;
  }
  if(action==='delete-project'){
-  if(!state.selected||!confirm('Permanently delete this project, its experiments and its assistant drafts?'))return;
+  if(!state.selected||!confirm('Permanently delete this project, its IDE revisions, experiments and assistant drafts?'))return;
   await api(client.from('research_workspaces').delete().eq('id',state.selected).eq('owner_id',session.user.id));
   state.selected=null;state.lastRun=null;state.bars=null;await refresh();info('Project and its experiments deleted.');return;
  }

@@ -46,6 +46,8 @@ jobs:
             echo "Applying $sql"
             psql -X -v ON_ERROR_STOP=1 -f "$sql"
           done
+      - name: Verify account IDE snapshots, CAS and scoped artifact access
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_workspace_document_smoke.sql
       - name: Verify direct conversation cursors, unread counts and visibility
         run: psql -X -v ON_ERROR_STOP=1 -f tests/pg_direct_conversation_smoke.sql
       - name: Verify private notification delivery, preferences and visibility

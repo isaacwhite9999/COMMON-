@@ -8,6 +8,10 @@ function parseSource(source){
 self.onmessage=async event=>{
  try{
   const {source,name,config,operation,assets}=event.data;
+  if(operation==='verify-relationship'){
+   self.postMessage({ok:true,result:CommonRelationship.verify(config)});
+   return;
+  }
   if(operation==='relationship'){
    if(!Array.isArray(assets)||assets.length!==2)throw Error('Choose a predictor and an outcome.');
    const inputs=await Promise.all(assets.map(asset=>CommonRelationship.input(asset.source,asset.name)));

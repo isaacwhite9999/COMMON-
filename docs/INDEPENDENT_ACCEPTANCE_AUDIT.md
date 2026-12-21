@@ -2,7 +2,7 @@
 
 Original audit baseline `aa0f89a` (design branch including integration), plus the messaging and Python control corrections in this audit. This is a source and disposable-test audit. Hosted identity, staging integrations, actual provider credentials, assistive technology, and live money were outside the verification environment.
 
-**Candidate granular totals** 93 verified, 3 unverified, 172 partial, 161 missing, 0 broken, 21 external gate.
+**Candidate granular totals** 94 verified, 3 unverified, 177 partial, 155 missing, 0 broken, 21 external gate.
 
 Verified = fully implemented and verified within the stated feature scope. Unverified = implemented but unverified. Partial = partially implemented. Missing = no matching working path found in the inspected domain. Broken = an existing path demonstrably fails. External gate = blocked by an external dependency or regulatory requirement. A prerequisite or numerical engine alone does not establish feature acceptance.
 
@@ -45,6 +45,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 - **A2** [Persistent assistant turns and authorization](../supabase/migrations/20261127184616_research_assistant_followups.sql), [mock provider tests](../supabase/functions/common-research-agent/handler_test.ts), [Chromium continuation](../tests/project-assistant-browser.test.mjs)
 - **A3** [Studio project commands](lab/project-commands.js), [owner RLS tests](../tests/pg_project_assistant_smoke.sql), [Chromium template lifecycle and consent](../tests/project-assistant-browser.test.mjs)
 - **I2** [Project search/replacement model](workspace/files.js), [unit checks](../tests/project-file-search.test.cjs), [mobile lifecycle and revision restore](../tests/project-file-search.test.mjs)
+- **I3** [Workspace account integration](workspace/account-projects.js), [document codec](workspace/account-document.js), [owner-scoped revision migration](../supabase/migrations/20261221230000_research_workspace_documents.sql), [database smoke](../tests/pg_workspace_document_smoke.sql), [two-device workflow](../tests/workspace-account-browser.test.mjs), [editor interactions](../tests/workspace-source-editor-browser.test.mjs)
 - **C2** [Python runtime and pins](workspace/python-runtime.js), [real execution and export](../tests/workspace-python-browser.test.mjs)
 - **D2** [Treasury terminal](terminal/terminal.js), [independent decimal revision tests](../tests/finance-terminal.test.cjs), [Chromium comparison and fallback](../tests/terminal-browser.test.mjs)
 - **S2** [Member connection permissions](../supabase/migrations/20261127184624_member_connection_requests.sql), [role smoke tests](../tests/pg_member_connections_smoke.sql), [two-account Chromium flow](../tests/discussion-feed-browser.test.mjs)
@@ -118,12 +119,12 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-038 | File creation and editing | Verified | I | Local project/file operations and revisions implemented; model/editor and workspace browser passed. |
 | QUANT-039 | Nested folders | Partial | I | Existing local route/list, path-based file view, output, width or shortcuts cover only part of the named requirement. |
 | QUANT-040 | File move rename delete | Verified | I | Local project/file operations and revisions implemented; model/editor and workspace browser passed. |
-| QUANT-041 | Syntax highlighting | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
-| QUANT-042 | Language-aware autocomplete | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
+| QUANT-041 | Syntax highlighting | Verified | I3 | Python and SQL source coloring is covered in Chromium. User text remains inert. |
+| QUANT-042 | Language-aware autocomplete | Partial | I3 | Python and SQL keyword completion runs on demand. Project-aware symbols and language server integration remain open. |
 | QUANT-043 | Linting and diagnostics | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
-| QUANT-044 | AI inline edits | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
-| QUANT-045 | Diff review and acceptance | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
-| QUANT-046 | Editor tabs and tab persistence | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
+| QUANT-044 | AI inline edits | Partial | I3 | Saved account assistant drafts with one Python block open an explicit new-file review tied to the source draft. Inline patching and approved context collection remain open. |
+| QUANT-045 | Diff review and acceptance | Partial | I3 | Saved revisions show a side-by-side changed region and the existing restore action. Multi-hunk merge and selective patch application remain open. |
+| QUANT-046 | Editor tabs and tab persistence | Partial | I3 | Device file tabs persist across reload. Account file tabs are scoped to the open project in memory. |
 | QUANT-047 | Resizable panels | Partial | I | Existing local route/list, path-based file view, output, width or shortcuts cover only part of the named requirement. |
 | QUANT-048 | Terminal and output console | Partial | I | Existing local route/list, path-based file view, output, width or shortcuts cover only part of the named requirement. |
 | QUANT-049 | Cross-file search and replace | Verified | I2 | Project-scoped literal search and reviewed per-file replacement preserve revisions and unsaved edits. Browser and unit tests cover scope, limits, stale previews, persistence and restoration. |
@@ -136,7 +137,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-056 | Project export | Verified | I1 | Chromium downloads the full local project JSON and the versioned portable sources bundle. |
 | QUANT-057 | Project sharing and permission management | Partial | H | Share reviewed evidence to a circle; project permissions and collaboration absent. |
 | QUANT-058 | Keyboard shortcuts | Partial | I | Existing local route/list, path-based file view, output, width or shortcuts cover only part of the named requirement. |
-| QUANT-059 | Autosave and unsaved changes protection | Missing | I | Local text workspace and separate private Studio; no matching IDE/project workflow |
+| QUANT-059 | Autosave and unsaved changes protection | Partial | I3 | Device source drafts recover within the tab, account source drafts survive project navigation in memory, and stale source saves require confirmation. Automatic account sync remains open. |
 | QUANT-060 | Browser Python runtime | Verified | C | Pinned Python runtime in a fresh worker iframe; actual Chromium run/cancel/probe passed. |
 | QUANT-061 | Executable Python notebook cells | Verified | C1 | Reviewed Python notebook cells execute in the browser sandbox. Output persists across reload, and edits, failures, cancellation and export are covered. |
 | QUANT-062 | Markdown notebook cells | Partial | C | Fixed notebook or bounded browser/SQL primitive exists; full project/runtime orchestration and isolation are absent. |

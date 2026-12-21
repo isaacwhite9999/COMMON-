@@ -21,7 +21,7 @@ try {
  await page.locator('main').getByRole('textbox', {name:'Source editor', exact:true}).fill('print("revision")');
  await page.locator('main').getByLabel('Relative path').fill('analysis/revised.py');
  await page.getByRole('button',{name:'Save revision',exact:true}).click();
- await page.getByRole('link',{name:'analysis/revised.py'}).waitFor();
+ await page.getByRole('link',{name:'analysis/revised.py',exact:true}).waitFor();
  page.once('dialog', dialog => dialog.accept());
  await page.getByRole('button',{name:'Restore',exact:true}).click();
  assert.equal(await page.locator('main').getByLabel('Relative path').inputValue(),'models/research.py');

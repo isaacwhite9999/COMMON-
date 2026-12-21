@@ -166,5 +166,41 @@
     return 'Date,Predictor,Observed,Fitted\n'+run.points.map(point=>[point.date,point.x,point.y,point.fitted].join(',')).join('\n')+'\n';
   }
 
-  return {VERSION,input,analyze,canvasSource,correlation,transform};
+  // Recalculate exported evidence from the held-out rows independently of the fitting path.
+  function verify(report) {
+    canvasSource(report);
+    const model=report.model;
+    if(![model?.intercept,model?.slope,model?.mean,report.rmse,report.baselineRmse].every(Number.isFinite)) {
+      throw Error('The report does not contain valid fitted parameters and errors.');
+    }
+    if(!['forecast','descriptive'].includes(report.mode))throw Error('The report mode is invalid.');
+    const close=(a,b)=>Math.abs(a-b)<=1e-10*Math.max(1,Math.abs(a),Math.abs(b));
+    let residual=0,baseline=0,prior='';
+    let predictions=true, ordered=true, releaseTimes=true;
+    for(const point of report.points){
+      const fitted=model.intercept+model.slope*point.x;
+      predictions=predictions&&close(fitted,point.fitted);
+      ordered=ordered&&point.date>prior&&Number.isFinite(utcDate(point.xDate));
+      if(report.mode==='forecast'){
+        const decision=utcDate(point.date);
+        releaseTimes=releaseTimes&&[point.xAvailable,point.yAvailable].every(Number.isFinite)&&
+          point.xDate<point.date&&point.xAvailable<=decision&&point.yAvailable>decision;
+      }
+      residual+=(point.y-fitted)**2;
+      baseline+=(point.y-model.mean)**2;
+      prior=point.date;
+    }
+    const n=report.points.length;
+    const rmse=Math.sqrt(residual/n),baselineRmse=Math.sqrt(baseline/n);
+    if(![rmse,baselineRmse].every(Number.isFinite))throw Error('The archived result exceeds supported precision.');
+    return {
+      rows:n,rmse,baselineRmse,
+      predictions, ordered:ordered&&report.points[0].date===report.split&&prior===report.testLast&&n===report.testSize,
+      errors:close(rmse,report.rmse)&&close(baselineRmse,report.baselineRmse),
+      releaseTimes:report.mode==='forecast'?releaseTimes:null,
+      beatsBaseline:rmse<baselineRmse&&!close(rmse,baselineRmse)
+    };
+  }
+
+  return {VERSION,input,analyze,canvasSource,correlation,transform,verify};
 });

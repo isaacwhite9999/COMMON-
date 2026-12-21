@@ -80,3 +80,16 @@ test('monthly joins different observation days and transformations retain the la
   ],'month-change');
   assert.deepEqual(changed,{date:'2024-02-01',value:10,availability:300});
 });
+
+test('independent holdout checks identify inconsistent predictions, dates, errors and timing',async()=>{
+  const result=relationship.analyze(...await pair(),config);
+  assert.deepEqual(relationship.verify(result),{rows:9,rmse:0,baselineRmse:result.baselineRmse,
+    predictions:true,ordered:true,errors:true,releaseTimes:true,beatsBaseline:true});
+  const damaged=structuredClone(result);
+  damaged.points[0].fitted+=1;
+  damaged.points[0].yAvailable=damaged.points[0].xAvailable;
+  damaged.rmse+=1;
+  damaged.testLast=damaged.points[0].date;
+  const report=relationship.verify(damaged);
+  for(const key of ['predictions','ordered','errors','releaseTimes'])assert.equal(report[key],false);
+});

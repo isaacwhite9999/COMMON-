@@ -26,3 +26,31 @@ dialog.wide-report{width:min(1000px,calc(100% - 28px));padding:24px}
 .allocation-chart svg{max-width:780px}
 .allocation-chart figcaption{padding-top:8px}
 [data-allocation-target][hidden]{display:none}
+
+.editor-code{position:relative;min-width:0}
+.editor-highlight{position:absolute;inset:0;margin:0;padding:12px;overflow:hidden;font:13px/1.65 var(--mono);white-space:pre;tab-size:4;pointer-events:none;background:var(--panel);color:var(--ink)}
+.editor-code:not(.editor-colored) .editor-highlight{display:none}
+.editor-colored textarea.source-editor{position:relative;background:transparent;color:transparent;caret-color:var(--ink)}
+.editor-colored textarea.source-editor::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.editor-highlight .token-keyword{color:#d8c2ff}
+.editor-highlight .token-string{color:#a7dbaa}
+.editor-highlight .token-comment{color:#abb9b0}
+.editor-highlight .token-number{color:#efcc8f}
+body[data-theme=light] .editor-highlight .token-keyword{color:#603784}
+body[data-theme=light] .editor-highlight .token-string{color:#255d3b}
+body[data-theme=light] .editor-highlight .token-comment{color:#52685d}
+body[data-theme=light] .editor-highlight .token-number{color:#835817}
+.editor-suggestions:not([hidden]){display:flex;gap:6px;flex-wrap:wrap;padding:8px;border-top:1px solid var(--line)}
+@media(forced-colors:active){
+ .editor-highlight{display:none!important}
+ .editor-colored textarea.source-editor{color:CanvasText;background:Canvas}
+}
+.source-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.source-compare pre{max-height:55vh;overflow:auto;margin:0;padding:12px;border:1px solid var(--line);font:13px/1.65 var(--mono)}
+@media(max-width:700px){.source-compare{grid-template-columns:1fr}}
+.source-tabs{display:flex;gap:5px;overflow:auto;padding-bottom:4px}
+.source-tabs>div{display:flex;align-items:center;gap:4px;white-space:nowrap;border:1px solid var(--line);border-radius:4px}
+.source-tabs a{padding:8px;font:12px var(--mono)}
+.source-tabs a[aria-current=page]{color:var(--accent)}
+.source-tabs button{padding:4px 8px;border:0;background:transparent}
+.source-compare mark{background:color-mix(in srgb,var(--accent) 25%,transparent);color:var(--ink)}

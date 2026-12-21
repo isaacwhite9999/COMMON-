@@ -15,12 +15,79 @@ const area=(n,t,v='')=>'<label>'+esc(t)+'<textarea name="'+n+'" maxlength="10000
 const select=(n,t,opts,v)=>'<label>'+esc(t)+'<select name="'+n+'">'+opts.map(([k,x])=>'<option value="'+esc(k)+'" '+(k===v?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>';
 const form=(id,body,submit='Save')=>'<form data-form="'+esc(id)+'">'+body+'<button class="primary">'+esc(submit)+'</button></form>';
 function toast(t){notice.textContent=t;notice.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>notice.style.display='none',4500);}
-function save(v){if(blocked)throw Error('Stored data could not be read. Export or reset it first.');localStorage.setItem(key,JSON.stringify(v));s=v;render();}
-function render(){const p=location.hash.slice(1).split('/');const page=routes.find(r=>r[0]===p[0])||routes[0];document.body.dataset.theme=s.settings.theme;document.body.dataset.density=s.settings.density;app.innerHTML='<div class="shell"><aside class="side" id="side"><a class="brand" href="#home"><span class="mark">C.</span>COMMON</a>'+groups.map(([t,rs])=>'<nav aria-label="'+t+'"><span class="eyebrow">'+t+'</span>'+rs.map(([k,v])=>a(k,v,'nav '+(page[0]===k?'active':''))).join('')+'</nav>').join('')+'<div class="foot">Institutional intelligence.<br>Collective ownership.<br>'+external('../live/','Member sign-in')+'</div></aside><div><header class="top"><button class="mobile" data-act="menu" aria-label="Navigation">☰</button><span class="crumb muted">Workspace / '+esc(page[1])+'</span>'+b('search','Search workspace · Ctrl K','search')+'<span class="mode">RESEARCH / SIMULATION</span></header><main id="main" class="main" tabindex="-1">'+(blocked?'<p class="note">Stored data invalid. Export or reset in Settings / Data.</p>':'')+view(page[0],p[1],p[2],p[3],p[4])+'</main></div></div>';CommonEditor.enhance(app);syncPythonControls();}
+let activeAccountId, accountBaseline;
+const accountDrafts=new Map(), accountTabs=new Map();
+const deviceTabsKey='common-workspace-editor-tabs-v1';
+const draftKey=(project,file)=>'common-workspace-source-draft:'+project+'/'+file;
+const readStorage=(storage,name,fallback)=>{
+ try{return JSON.parse(storage.getItem(name))??fallback;}catch{return fallback;}
+};
+function editorTabs(project){
+ if(project===activeAccountId)return accountTabs.get(project)||[];
+ const store=readStorage(localStorage,deviceTabsKey,{});
+ return Array.isArray(store[project])?store[project]:[];
+}
+function writeEditorTabs(project,items){
+ if(project===activeAccountId)accountTabs.set(project,items);
+ else try{
+  const all=readStorage(localStorage,deviceTabsKey,{});
+  const pairs=Object.entries({...all,[project]:items});
+  localStorage.setItem(deviceTabsKey,JSON.stringify(Object.fromEntries(pairs.slice(-50))));
+ }catch{/* The editor stays usable when storage is full. */}
+}
+function sourceDraft(project,file){
+ const key=draftKey(project,file);
+ return project===activeAccountId?accountDrafts.get(key):readStorage(sessionStorage,key,null);
+}
+function rememberSourceDraft(project,file,draft){
+ const key=draftKey(project,file);
+ if(project===activeAccountId){if(draft)accountDrafts.set(key,draft);else accountDrafts.delete(key);}
+ else try{if(draft)sessionStorage.setItem(key,JSON.stringify(draft));else sessionStorage.removeItem(key);}
+ catch{/* Native editing and Save revision still work without draft storage. */}
+}
+function hasAccountDraft(id){
+ return id===activeAccountId&&[...accountDrafts.keys()].some(key=>key.startsWith('common-workspace-source-draft:'+id+'/'));
+}
+const deviceState=value=>({...value,projects:value.projects.filter(project=>project.id!==activeAccountId)});
+function save(v){
+ if(blocked)throw Error('Stored data could not be read. Export or reset it first.');
+ const device=JSON.stringify(deviceState(v));
+ if(device!==localStorage.getItem(key))localStorage.setItem(key,device);
+ s=v;
+ render();
+}
+const account=CommonWorkspaceAccount.mount({
+ getProject:id=>s.projects.find(project=>project.id===id),
+ isDirty:id=>Boolean(id&&id===activeAccountId&&
+  (s.projects.find(project=>project.id===id)!==accountBaseline||hasAccountDraft(id))),
+ hasDraft:hasAccountDraft,
+ notice:toast,
+ navigate:id=>{if(!location.hash.startsWith('#research/'+id+'/'))location.hash='research/'+id+'/account';},
+ replaceProject(project,previous,saved){
+  if(saved){accountBaseline=saved;return;}
+  if(previous){
+   accountTabs.clear();
+   accountDrafts.clear();
+   if(pythonJob?.target.split(':')[0]===previous)pythonJob.handle?.cancel();
+   s={...s,projects:s.projects.filter(item=>item.id!==previous)};
+   if(activeQuant?.id?.endsWith('/'+previous)||activeQuant?.id===previous)activeQuant.cancel();
+   if(dialog.open)dialog.close();
+   if(!project&&location.hash.startsWith('#research/'+previous+'/'))location.hash='research/account';
+  }
+  activeAccountId=project?.id;
+  accountBaseline=project;
+  if(project)s={...s,projects:[...s.projects,project]};
+  render();
+ }
+});
+function render(){const p=location.hash.slice(1).split('/');const page=routes.find(r=>r[0]===p[0])||routes[0];document.body.dataset.theme=s.settings.theme;document.body.dataset.density=s.settings.density;app.innerHTML='<div class="shell"><aside class="side" id="side"><a class="brand" href="#home"><span class="mark">C.</span>COMMON</a>'+groups.map(([t,rs])=>'<nav aria-label="'+t+'"><span class="eyebrow">'+t+'</span>'+rs.map(([k,v])=>a(k,v,'nav '+(page[0]===k?'active':''))).join('')+'</nav>').join('')+'<div class="foot">Institutional intelligence.<br>Collective ownership.<br>'+external('../live/','Member sign-in')+'</div></aside><div><header class="top"><button class="mobile" data-act="menu" aria-label="Navigation">☰</button><span class="crumb muted">Workspace / '+esc(page[1])+'</span>'+b('search','Search workspace · Ctrl K','search')+'<span class="mode">RESEARCH / SIMULATION</span></header><main id="main" class="main" tabindex="-1">'+(blocked?'<p class="note">Stored data invalid. Export or reset in Settings / Data.</p>':'')+view(page[0],p[1],p[2],p[3],p[4])+'</main></div></div>';CommonEditor.enhance(app);syncPythonControls();
+ const place=app.querySelector('[data-account-projects]');
+ account.attach(place,place?.dataset.accountProjects||null,place?.dataset.linkedProject||null);
+}
 let projectSearch='',projectStatus='active';
 function projectRows(){
  const query=projectSearch.trim().toLocaleLowerCase();
- const projects=s.projects.filter(project=>(projectStatus==='all'||(projectStatus==='archived')===Boolean(project.archived))&&
+ const projects=s.projects.filter(project=>!account.opened(project.id)&&(projectStatus==='all'||(projectStatus==='archived')===Boolean(project.archived))&&
   (project.name.toLocaleLowerCase().includes(query)||String(project.notes||'').toLocaleLowerCase().includes(query)));
  return projects.length?table(['Project','Runs','Status','Updated'],projects.map(project=>[
   a('research/'+project.id+'/notes',project.name),project.runs.length,project.archived?'Archived':'Active',day(project.updated)
@@ -31,23 +98,34 @@ case 'home':return head('The market belongs to everyone.','Research the business
 case 'markets':{let t=sub==='sources'?'sources':sub==='terminal'?'terminal':'watch';return head('Market intelligence','Follow evidence, not the narrative.')+tabs('markets',[['watch','Watchlist'],['sources','Primary sources'],['terminal','Financial terminal']],t)+(t==='watch'?section('Tracked symbols',form('watch',field('symbol','Ticker'),'Add symbol')+(s.watch.length?table(['Ticker','Filings','Actions'],s.watch.map(x=>[esc(x),'<a href="https://www.sec.gov/edgar/search/#/q='+encodeURIComponent(x)+'" target="_blank" rel="noopener noreferrer">EDGAR ↗</a>',b('unwatch:'+x,'Remove')])):empty('No tracked symbols.'))):t==='sources'?section('Source directory',external('https://www.sec.gov/edgar/search/','SEC EDGAR')+external('https://fiscaldata.treasury.gov/','US Treasury Fiscal Data')+external('https://fred.stlouisfed.org/','Federal Reserve Economic Data')):section('Financial analytics',external('../terminal/','Open existing terminal')));}
 case 'datasets':return datasetDesk(sub,id);
 case 'risk':return riskDesk(sub,id);
-case 'research':{const p=s.projects.find(x=>x.id===sub);if(!p)return head('Research projects','Develop a falsifiable hypothesis and preserve the evidence.')+
-section('Project library',external('alpha/','Open Alpha Discovery')+' '+external('canvas/','Open COMMON Canvas')+form('project',field('name','Project name')+select('template','Starting template',[['blank','Blank'],['strategy','Strategy evaluation'],['risk','Portfolio risk']],'blank'),'Create project')+
+case 'research':{
+if(sub==='account')return head('Account projects','Open Studio and IDE research using your member account.')+
+ a('research','← Device projects')+section('Private research library','<div data-account-projects="" data-linked-project="'+
+  esc(CommonWorkspaceDocument.UUID.test(id||'')?id:'')+'"></div>');
+const p=s.projects.find(x=>x.id===sub);if(!p)return head('Research projects','Develop a falsifiable hypothesis and preserve the evidence.')+
+section('Project library',a('research/account','Account projects')+' '+external('alpha/','Open Alpha Discovery')+' '+external('canvas/','Open COMMON Canvas')+form('project',field('name','Project name')+select('template','Starting template',[['blank','Blank'],['strategy','Strategy evaluation'],['risk','Portfolio risk']],'blank'),'Create project')+
 '<label>Search projects<input type="search" id="project-search" value="'+esc(projectSearch)+'"></label>'+
 select('project-status','Project status',[['active','Active'],['archived','Archived'],['all','All']],projectStatus)+
 '<div id="project-results">'+projectRows()+'</div>')+
 section('Project portability',empty('Source bundles contain notes, source files and revisions. Datasets, computed results and account permissions stay in their current stores.')+
 form('import-project','<label>Project source bundle<input type="file" name="bundle" accept=".json,application/json" required></label>','Import source bundle'))+
 section('Advanced quantitative tools',external('../lab/','Open existing research studio'));
-const t=['notes','backtest','multiasset','runs','manage','compare','files','validation','relationship','notebook','python'].includes(id)?id:'notes',base='research/'+p.id;let c='';
+const t=['notes','backtest','multiasset','runs','manage','compare','files','validation','relationship','notebook','python','account'].includes(id)?id:'notes',base='research/'+p.id;let c='';
 if(t==='python')c=pythonDesk(p,detail);if(t==='notebook')c=notebookDesk(p,detail);if(t==='files')c=fileDesk(p,detail);if(t==='validation')c=validationDesk(p,detail,reportTab);
 if(t==='multiasset')c=multiAssetDesk(p,detail,reportTab);
 if(t==='relationship')c=relationshipDesk(p,detail);
+if(t==='account')c=section('Account storage','<div data-account-projects="'+esc(p.id)+'"></div>')+
+ (account.opened(p.id)?a('research/account','View account projects and revisions'):'');
 if(t==='notes')c=section('Research thesis',form('notes:'+p.id,area('notes','Hypothesis, sources, risk and falsification criteria',p.notes)));
 if(t==='backtest')c=section('Backtest configuration',empty('Upload dated historical CSV. Existing research engine applies lagged signals, fees and chronological holdout.')+form('run:'+p.id,''+datasetInput('Historical data CSV')+''+select('strategy','Strategy',[['sma_crossover','SMA crossover'],['buy_hold','Buy and hold']],'sma_crossover')+'<div class="grid">'+field('fast','Fast SMA',10,'number')+field('slow','Slow SMA',30,'number')+field('fee','Trading cost (bps)',s.settings.fee,'number')+field('holdout','Holdout (%)',s.settings.holdout,'number')+'</div>','Run backtest'));
 if(t==='runs')c=section('Execution history',p.runs.length?table(['Run','Holdout return','Sharpe','Drawdown',''],p.runs.map((r,i)=>[day(r.at),pct(r.test.totalReturn),r.test.sharpe==null?'—':r.test.sharpe.toFixed(2),pct(r.test.maxDrawdown),b('inspect:'+p.id+':'+i,'Inspect')])):empty('No completed runs.'));
-if(t==='compare')c=section('Holdout comparison',p.runs.length?table(['Run','Strategy return','Benchmark return','Excess return','Sharpe','Drawdown'],p.runs.map((r,i)=>[b('inspect:'+p.id+':'+i,'Run '+(i+1)),pct(r.test.totalReturn),pct(r.baseline.totalReturn),pct(R.compare(r)[0].difference),r.test.sharpe==null?'—':r.test.sharpe.toFixed(2),pct(r.test.maxDrawdown)])):empty('Run a backtest to compare holdout outcomes.'))+section('Interpretation',empty('Compare runs only when datasets, dates, costs and benchmarks are consistent. Selecting the best historical result after observing the holdout can introduce selection bias.'));if(t==='manage')c=section('Project settings',form('rename:'+p.id,field('name','Project name',p.name))+b('export-source-bundle:'+p.id,'Export source bundle')+' '+b('duplicate-project:'+p.id,'Duplicate project')+' '+b('toggle-project-archive:'+p.id,p.archived?'Restore project':'Archive project')+' '+b('export-project:'+p.id,'Export project')+b('delete-project:'+p.id,'Delete project'));
-return head(p.name,'Source notes, reproducible research and execution history.')+a('research','← All projects')+tabs(base,[['notes','Research notes'],['files','Project files'],['notebook','Research notebook'],['python','Python lab'],['backtest','Backtest'],['multiasset','Multi-asset backtest'],['validation','Validation lab'],['relationship','Relationship tests'],['runs','Run history'],['compare','Compare runs'],['manage','Project settings']],t)+c;}
+if(t==='compare')c=section('Holdout comparison',p.runs.length?table(['Run','Strategy return','Benchmark return','Excess return','Sharpe','Drawdown'],p.runs.map((r,i)=>[b('inspect:'+p.id+':'+i,'Run '+(i+1)),pct(r.test.totalReturn),pct(r.baseline.totalReturn),pct(R.compare(r)[0].difference),r.test.sharpe==null?'—':r.test.sharpe.toFixed(2),pct(r.test.maxDrawdown)])):empty('Run a backtest to compare holdout outcomes.'))+section('Interpretation',empty('Compare runs only when datasets, dates, costs and benchmarks are consistent. Selecting the best historical result after observing the holdout can introduce selection bias.'));if(t==='manage')c=section('Project settings',form('rename:'+p.id,field('name','Project name',p.name))+
+ b('export-source-bundle:'+p.id,'Export source bundle')+' '+b('export-project:'+p.id,'Export project')+
+ (account.opened(p.id)?empty('Save changes to your account through Account storage.'):
+  b('duplicate-project:'+p.id,'Duplicate project')+' '+b('toggle-project-archive:'+p.id,p.archived?'Restore project':'Archive project')+
+  b('delete-project:'+p.id,'Delete project')));
+return head(p.name,account.opened(p.id)?'Private account project · Save reviewed revisions in Account storage.':
+ 'Source notes, reproducible research and execution history.')+a(account.opened(p.id)?'research/account':'research','← All projects')+tabs(base,[['notes','Research notes'],['files','Project files'],['notebook','Research notebook'],['python','Python lab'],['backtest','Backtest'],['multiasset','Multi-asset backtest'],['validation','Validation lab'],['relationship','Relationship tests'],['runs','Run history'],['compare','Compare runs'],['account','Account storage'],['manage','Project settings']],t)+c;}
 case 'portfolio':{const t=['positions','orders','risk','optimize','manage'].includes(sub)?sub:'positions',al=M.allocation(s);let c='';
 if(t==='positions')c='<div class="grid">'+section('Hypothetical cash','<span class="metric">'+money(s.cash)+'</span>')+section('Scenario equity','<span class="metric">'+money(al.total)+'</span>'+empty('Marked at simulated execution prices, not live quotes.'))+'</div>'+section('Positions',al.rows.length?table(['Symbol','Shares','Scenario value'],al.rows.map(r=>[esc(r.ticker),r.quantity,money(r.value)])):empty('No simulated positions.'));
 if(t==='orders')c=section('Simulated execution ticket',form('trade','<div class="grid">'+field('symbol','Ticker')+select('side','Side',[['buy','Buy'],['sell','Sell']],'buy')+field('quantity','Quantity')+field('price','Hypothetical price (USD)')+'</div>'+empty('Simulated fee: '+s.settings.fee+' bps. No broker connection.'),'Record simulated execution'))+section('Transaction ledger',s.orders.length?table(['Symbol','Side','Quantity','Price','Fee'],s.orders.slice().reverse().map(o=>[esc(o.symbol),esc(o.side),o.quantity,money(o.price),money(o.fee)])):empty('No transactions.'));
@@ -229,7 +307,7 @@ function pythonOutput(run){
 }
 function pythonDesk(p,detail){const files=F.list(p).filter(x=>x.path.endsWith('.py')),selected=files.find(x=>x.id===detail),runs=p.pythonRuns||[],base='research/'+p.id+'/python';
 const input=selected?.content??'import statistics\nreturns = [0.01, -0.02, 0.015, 0.005]\nprint("Illustrative mean daily return:", statistics.mean(returns))';
-return section('Local Python environment',empty('Experimental browser-based Python '+P.VERSION+' runtime. Each run starts in a fresh opaque-origin sandbox and worker. No server credentials, private circle records, or dataset files are injected. Runtime and selected packages download from a pinned CDN release. Never run untrusted code or include confidential information. Browser memory exhaustion and CDN access are possible; this is not a production multi-tenant compute service.')+empty('Example source is illustrative only; replace it with your own research. Use print() for results.')+select('unused','Open saved Python file',[['','Scratch editor'],...files.map(f=>[f.id,f.path])],selected?.id||'').replace('name="unused"','data-python-file="'+esc(base)+'"')+form('execute-python:'+p.id, '<label for="python-source">Python source</label><textarea id="python-source" name="code" class="source-editor" spellcheck="false" maxlength="40000" required>'+esc(input)+'</textarea>'+pythonOptions(),'Run Python')+'<div class="row">'+pythonStop(p.id)+b('save-python-file:'+p.id,'Save editor as source file')+'</div>'+pythonProgress(p.id))+section('Execution history',runs.length?runs.slice().reverse().map(r=>'<details class="python-result" '+(r===runs.at(-1)?'open':'')+'><summary><strong>'+esc(r.ok?'Completed':'Failed / cancelled')+'</strong> <span class="muted">'+esc(new Date(r.at).toLocaleString())+'</span></summary>'+pythonOutput(r)+'<details><summary>Executed source</summary><pre>'+esc(r.code)+'</pre></details>'+b('share-python:'+p.id+':'+r.id,'Prepare execution summary')+' '+b('export-python:'+p.id+':'+r.id,'Export run')+' '+b('delete-python:'+p.id+':'+r.id,'Delete run')+'</details>').join(''):empty('No Python executions saved.'));}
+return section('Local Python environment',empty('Experimental browser-based Python '+P.VERSION+' runtime. Each run starts in a fresh opaque-origin sandbox and worker. No server credentials, private circle records, or dataset files are injected. Runtime and selected packages download from a pinned CDN release. Never run untrusted code or include confidential information. Browser memory exhaustion and CDN access are possible; this is not a production multi-tenant compute service.')+empty('Example source is illustrative only; replace it with your own research. Use print() for results.')+select('unused','Open saved Python file',[['','Scratch editor'],...files.map(f=>[f.id,f.path])],selected?.id||'').replace('name="unused"','data-python-file="'+esc(base)+'"')+form('execute-python:'+p.id, '<label for="python-source">Python source</label><textarea id="python-source" name="code" class="source-editor" data-language="python" spellcheck="false" maxlength="40000" required>'+esc(input)+'</textarea>'+pythonOptions(),'Run Python')+'<div class="row">'+pythonStop(p.id)+b('save-python-file:'+p.id,'Save editor as source file')+'</div>'+pythonProgress(p.id))+section('Execution history',runs.length?runs.slice().reverse().map(r=>'<details class="python-result" '+(r===runs.at(-1)?'open':'')+'><summary><strong>'+esc(r.ok?'Completed':'Failed / cancelled')+'</strong> <span class="muted">'+esc(new Date(r.at).toLocaleString())+'</span></summary>'+pythonOutput(r)+'<details><summary>Executed source</summary><pre>'+esc(r.code)+'</pre></details>'+b('share-python:'+p.id+':'+r.id,'Prepare execution summary')+' '+b('export-python:'+p.id+':'+r.id,'Export run')+' '+b('delete-python:'+p.id+':'+r.id,'Delete run')+'</details>').join(''):empty('No Python executions saved.'));}
 function notebookDesk(p,detail){const cells=N.list(p),base='research/'+p.id+'/notebook',selected=cells.find(x=>x.id===detail),kinds=Object.entries(N.kinds);
 const edit=selected||{kind:'note',title:'',text:'',dataset:'',config:{}};const cfg=edit.config||{};
 const sources=[['','Select a saved dataset'],...datasets.filter(D.isPriceDataset).map(d=>[d.id,(d.symbol?d.symbol+' · ':'')+d.name])];if(edit.dataset&&!datasets.some(d=>d.id===edit.dataset))sources.push([edit.dataset,'Source removed · '+edit.dataset.slice(0,12)]);
@@ -253,10 +331,46 @@ const renderCell=(c,i)=>{
     (isPython?pythonProgress(target):'')+(output?'<div class="notebook-result">'+output+'</div>':'')+'</article>';
 };
 return '<div class="notebook-layout"><div>'+section('Research notebook',empty('Save research notes, analyze a dataset, or run a Python cell in a fresh browser environment.')+a('datasets','Manage evidence datasets')+b('export-notebook:'+p.id,'Export notebook'))+cells.map(renderCell).join('')+(!cells.length?section('Empty notebook',empty('Add a research note, dataset analysis or Python cell to begin.')):'')+'</div><aside>'+editor+'</aside></div>';}
-function fileDesk(p,detail){const files=F.list(p),base='research/'+p.id+'/files',file=files.find(x=>x.id===detail);
-const explorer='<aside class="file-explorer"><div class="row between"><strong>Explorer</strong>'+b('new-file:'+p.id,'New file')+'</div>'+b('search-project-files:'+p.id,'Find and replace in project')+'<div class="eyebrow">PROJECT / '+files.length+' FILES</div>'+files.slice().sort((a,b)=>a.path.localeCompare(b.path)).map(f=>a(base+'/'+f.id,f.path,'file-row '+(f.id===detail?'active':''))).join('')+(files.length?'':empty('Create your first text file.'))+'</aside>';
-const editor=file?'<div class="editor-pane"><div class="row between"><strong>'+esc(file.path)+'</strong><span class="muted">Text only · not executable</span></div>'+form('edit-file:'+p.id+':'+file.id,field('path','Relative path',file.path)+'<label for="file-source">Source editor</label><textarea id="file-source" class="source-editor" name="content" maxlength="40000" spellcheck="false">'+esc(file.content)+'</textarea>','Save revision')+'<div class="row">'+b('export-file:'+p.id+':'+file.id,'Download source')+b('delete-file:'+p.id+':'+file.id,'Delete file')+'</div>'+section('Revision history',file.revisions.length?table(['Modified','Path',''],file.revisions.map((r,i)=>[day(r.at),esc(r.path),b('restore-file:'+p.id+':'+file.id+'/'+i,'Restore')])):empty('No previous versions.'))+'</div>':'<div class="editor-pane"><h2>Project source files</h2><p class="muted">Maintain research notes, Python source, configuration JSON and small CSV samples. Paths and revisions are saved locally. Opening or editing source does not run it.</p>'+b('new-file:'+p.id,'Create source file','primary')+'</div>';
-return '<div class="ide-layout">'+explorer+editor+'</div>';}
+function fileDesk(p,detail){
+ const files=F.list(p),base='research/'+p.id+'/files',file=files.find(item=>item.id===detail);
+ let recent=editorTabs(p.id).filter(id=>files.some(item=>item.id===id));
+ if(file&&!recent.includes(file.id)){
+  recent=[...recent,file.id].slice(-8);
+  writeEditorTabs(p.id,recent);
+ }
+ const tabbar=recent.length?'<nav class="source-tabs" aria-label="Open source files">'+recent.map(id=>{
+  const item=files.find(row=>row.id===id);
+  return '<div><a href="#'+esc(base+'/'+id)+'" aria-label="Switch to '+esc(item.path)+'"'+
+    (id===detail?' aria-current="page"':'')+'>'+esc(item.path.split('/').at(-1))+'</a>'+
+    '<button type="button" aria-label="Close tab '+esc(item.path)+'" data-act="close-file-tab:'+esc(p.id+':'+id)+'">×</button></div>';
+ }).join('')+'</nav>':'';
+ const explorer='<aside class="file-explorer"><div class="row between"><strong>Explorer</strong>'+b('new-file:'+p.id,'New file')+
+  '</div>'+b('search-project-files:'+p.id,'Find and replace in project')+'<div class="eyebrow">PROJECT / '+files.length+' FILES</div>'+
+  files.slice().sort((first,second)=>first.path.localeCompare(second.path)).map(item=>
+   a(base+'/'+item.id,item.path,'file-row '+(item.id===detail?'active':''))).join('')+(files.length?'':empty('Create your first text file.'))+'</aside>';
+ let editor='<h2>Project source files</h2>'+empty('Maintain source files, research notes, configuration and small CSV samples. Opening source does not execute it.')+
+  b('new-file:'+p.id,'Create source file','primary');
+ if(file){
+  const draft=sourceDraft(p.id,file.id);
+  const stale=draft&&draft.updated!==file.updated;
+  const source=draft?.content??file.content;
+  const path=draft?.path??file.path;
+  editor='<div class="row between"><strong>'+esc(file.path)+'</strong>'+
+   (CommonEditor.language(file.path)==='python'?'<div class="row">'+a('research/'+p.id+'/python/'+file.id,'Open in Python lab')+
+    b('notebook-from-file:'+p.id+':'+file.id,'Add Python notebook cell')+'</div>':'')+'</div>'+
+   (stale?empty('A saved revision changed while this draft was open. Review the saved version or discard this draft before overwriting.'):'')+
+   form('edit-file:'+p.id+':'+file.id,field('path','Relative path',path)+
+    '<label for="file-source">Source editor</label><textarea id="file-source" class="source-editor" name="content" maxlength="40000" spellcheck="false">\n'+
+    esc(source)+'</textarea>','Save revision')+
+   '<div class="row">'+b('export-file:'+p.id+':'+file.id,'Download source')+
+   b('discard-file-draft:'+p.id+':'+file.id,'Discard editor draft')+b('delete-file:'+p.id+':'+file.id,'Delete file')+'</div>'+
+   section('Revision history',file.revisions.length?table(['Modified','Path','Review or restore'],file.revisions.map((revision,index)=>
+    [day(revision.at),esc(revision.path),b('diff-file:'+p.id+':'+file.id+'/'+index,'Compare with saved source')+
+     b('restore-file:'+p.id+':'+file.id+'/'+index,'Restore')])):empty('No previous versions.'));
+ }
+ const assistant=account.opened(p.id)?b('assistant-code-drafts:'+p.id,'Review saved assistant code'):'';
+ return '<div class="ide-layout">'+explorer+'<div class="editor-pane">'+tabbar+assistant+editor+'</div></div>';
+}
 function validationDesk(p,detail,reportTab){const runs=p.validations||[],base='research/'+p.id+'/validation',run=runs.find(x=>x.id===detail);
 if(!run)return section('Walk-forward parameter research',empty('Train on earlier data, select the best training Sharpe, and evaluate on the next unseen block. Only complete non-overlapping test folds are included.')+form('validate:'+p.id,''+datasetInput('Validation dataset CSV')+'<div class="grid">'+field('fast','Fast SMA periods (comma-separated)','5,10,20')+field('slow','Slow SMA periods (comma-separated)','30,50,100')+field('train','Training observations',252,'number')+field('test','Test observations',63,'number')+field('fee','Execution cost (bps)',s.settings.fee,'number')+'</div>','Run walk-forward analysis')+'<p id="quant-progress" role="status" class="muted"></p>'+b('cancel-quant:'+p.id,'Cancel active analysis'))+section('Validation history',runs.length?table(['Dataset','Folds','OOS return','Benchmark',''],runs.slice().reverse().map(r=>[esc(r.dataset.name),r.folds.length,pct(r.metrics.totalReturn),pct(r.benchmark.totalReturn),a(base+'/'+r.id,'Open report')])):empty('No validation runs. Upload your historical CSV to begin.'));
 const chart=R.chart([{id:'strategy',values:run.metrics.curve},{id:'benchmark',values:run.benchmark.curve}]);const graph=chart?'<div class="report-chart"><svg viewBox="0 0 '+chart.width+' '+chart.height+'" role="img" aria-label="Walk-forward strategy and benchmark equity curves"><line x1="24" x2="'+(chart.width-24)+'" y1="'+chart.baseline+'" y2="'+chart.baseline+'" stroke="var(--line)" stroke-dasharray="4 4"/>'+chart.lines.map(l=>'<polyline fill="none" stroke="'+(l.id==='strategy'?'var(--accent)':'#8292b0')+'" stroke-width="2" points="'+l.points+'"/>').join('')+'</svg><div class="row muted"><span class="legend strategy">Walk-forward</span><span class="legend benchmark">Buy &amp; hold</span></div></div>':'';
@@ -367,6 +481,7 @@ function relationshipDesk(project,id){
  const report=reports.find(item=>item.id===id);
  if(report){
   const format=value=>Number.isFinite(value)?value.toPrecision(5):'Unavailable';
+  const canvas=account.canvasPath(project.id,report.id);
   const simulations=(project.multiAssetRuns||[]).filter(item=>item.experimentId===report.id);
   const related=simulations.length?section('Related strategy simulations',table(['Holdout starts','Return','Report'],
    simulations.map(item=>[esc(item.testFrom),pct(item.metrics.totalReturn),a('research/'+project.id+'/multiasset/'+item.id,'Open linked backtest')]))):'';
@@ -385,7 +500,9 @@ function relationshipDesk(project,id){
    section('Source fingerprints',table(['Input','Value field','Missing values','SHA-256'],report.sources.map(source=>
     [esc(source.name),esc(source.valueField),source.provenance?.missing??source.missing,esc(source.sha256)])))+related+
    '<div class="row">'+external('?evidence='+encodeURIComponent(report.id)+'#research/'+encodeURIComponent(project.id)+'/multiasset',
-    'Create linked multi-asset backtest')+external('canvas/?experiment='+encodeURIComponent(report.id),'Open experiment in Canvas')+
+    'Create linked multi-asset backtest')+(canvas?external(canvas,'Open experiment in Canvas'):
+    a('research/'+project.id+'/account','Save this experiment to open it in Canvas'))+
+    b('verify-relationship:'+project.id+':'+report.id,'Verify held-out evidence')+
     b('export-relationship:'+project.id+':'+report.id,'Export experiment JSON')+
     b('share-relationship:'+project.id+':'+report.id,'Review summary for sharing')+
     b('delete-relationship:'+project.id+':'+report.id,'Delete experiment')+'</div>';
@@ -394,7 +511,10 @@ function relationshipDesk(project,id){
  const choices=[['','Choose a saved dataset'],...datasets.map(item=>[item.id,item.name])];
  const sources=['Predictor','Outcome'].map(label=>{
   const fieldName=label.toLowerCase();
-  return select(fieldName,label+' dataset',choices,project.researchSources?.[fieldName]||'')+
+  const saved=project.researchSources?.[fieldName]||'';
+  const available=choices.some(([id])=>id===saved);
+  return select(fieldName,label+' dataset',choices,available?saved:'')+
+   (available?'':empty('Reimport the original '+fieldName+' dataset to reproduce this experiment · '+saved.slice(0,12)))+
    '<label>'+label+' CSV<input name="'+fieldName+'Csv" type="file" accept=".csv,text/csv"></label>';
  }).join('');
  return section('Paired relationship experiment',
@@ -417,7 +537,7 @@ function settings(sub){const t=['appearance','research','integrations','data'].i
 if(t==='appearance')c=form('settings',select('theme','Theme',[['dark','Dark'],['light','Light']],v.theme)+select('density','Density',[['standard','Standard'],['compact','Compact']],v.density));
 if(t==='research')c=form('settings',field('benchmark','Preferred benchmark (reference only)',v.benchmark)+field('fee','Default trading cost (bps)',v.fee,'number')+field('holdout','Default holdout (%)',v.holdout,'number'));
 if(t==='integrations')c=table(['Service','Availability'],[['Member identity','Existing member app'],['Historical data','CSV upload'],['Macro data','Existing terminal'],['AI and isolated compute','Not connected'],['Brokerage, custody, proxy execution','Disabled']])+empty('Do not enter API keys or financial credentials in this local workspace.');
-if(t==='data')c=empty('Saved to this browser only. Not synchronized with member accounts.')+b('export-all','Export workspace')+b('reset-all','Delete local workspace');
+if(t==='data')c=empty('Device workspace exports contain local data. Account copies are managed under Research projects.')+b('export-all','Export workspace')+b('reset-all','Delete local workspace');
 return head('Settings','Configure workspace appearance, analytical defaults and local storage.')+'<div class="settings"><nav aria-label="Settings categories">'+[['appearance','Appearance'],['research','Research defaults'],['integrations','Integrations'],['data','Data & privacy']].map(([k,x])=>a('settings/'+k,x,'nav '+(k===t?'active':''))).join('')+'</nav>'+section(t[0].toUpperCase()+t.slice(1),c)+'</div>';}
 function show(title,content){dialog.classList.remove('wide-report');dialog.innerHTML='<div class="row between"><h2>'+esc(title)+'</h2>'+b('close','Close')+'</div><br>'+content;if(!dialog.open)dialog.showModal();CommonEditor.enhance(dialog);}
 function searchProjectFiles(project) {
@@ -482,9 +602,9 @@ function searchProjectFiles(project) {
   } catch(err) { status.textContent=err.message; }
  });
 }
-function reviewShare(draft){
+function reviewShare(draft,owner){
  show('Review research before sharing',empty('Only the text below is transferred. Raw data and source files stay here.')+
- form('handoff','<label>Discussion title<input name="title" required minlength="8" maxlength="160" value="'+esc(draft.title)+'"></label>'+
+ form('handoff'+(owner?':'+owner:''),'<label>Discussion title<input name="title" required minlength="8" maxlength="160" value="'+esc(draft.title)+'"></label>'+
  area('body','Research summary',draft.body),'Continue to Community'));
 }
 function report(p,index,tab){
@@ -555,13 +675,62 @@ case 'save-python-file':{const source=document.querySelector('form[data-form^="e
 case 'export-python':{const r=(p?.pythonRuns||[]).find(x=>x.id===i);if(r)exportData('common-python-run.json',r);break;}
 case 'delete-python':if(confirm('Delete this Python output and source snapshot?'))update(id,p=>({...p,pythonRuns:(p.pythonRuns||[]).filter(x=>x.id!==i)}));break;
 case 'run-cell':{if(!p)throw Error('Project not found.');const cell=N.list(p).find(x=>x.id===i);if(!cell||!N.needsDataset(cell.kind))throw Error('A dataset analysis cell is required.');el.disabled=true;D.get(cell.dataset).then(row=>{if(!D.isPriceDataset(row))throw Error('Source dataset removed.');const result=N.analyze(cell,E.parseCsv(row.source),E);update(id,current=>{const found=N.list(current).find(x=>x.id===i);if(!found||found.updated!==cell.updated)throw Error('Cell changed during calculation.');return {...current,notebook:N.list(current).map(x=>x.id===i?{...x,output:result}:x)};});toast('Cell executed.');}).catch(err=>toast(err.message)).finally(()=>{el.disabled=false;});break;}
+case 'notebook-from-file':{
+ const file=p&&F.list(p).find(item=>item.id===i);
+ if(!file||CommonEditor.language(file.path)!=='python')throw Error('Choose a saved Python source file.');
+ if(sourceDraft(id,i))throw Error('Save the current source revision before creating a notebook cell.');
+ const next=N.write(p,{kind:'python',title:file.path,text:file.content});
+ update(id,()=>next);
+ location.hash='research/'+id+'/notebook/'+next.notebook.at(-1).id;
+ break;
+}
 case 'move-cell':{const [cid,delta]=String(i).split('/');update(id,p=>N.move(p,cid,Number(delta)));break;}
 case 'delete-cell':if(confirm('Delete cell and output?')){update(id,p=>N.remove(p,i));location.hash='research/'+id+'/notebook';}break;
 case 'export-notebook':if(p)exportData('common-research-notebook.json',{project:p.name,version:N.VERSION,cells:N.list(p)});break;
 case 'search-project-files':if(p)searchProjectFiles(p);break;
 case 'new-file':show('Create project file',form('new-file:'+id,field('path','Relative path','research/notes.md')+'<label for="new-file-source">Source editor</label><textarea id="new-file-source" class="source-editor" name="content" maxlength="40000" spellcheck="false"></textarea>','Create file'));break;
+case 'assistant-code-drafts':
+ account.listCodeDrafts(id,rows=>show('Assistant drafts',rows.length?
+  empty('Choose a draft with one fenced Python block to review a proposed source file.')+
+    table(['Draft goal','Created','Review'],rows.map(row=>[esc(row.goal),day(row.created_at),b('assistant-code:'+id+':'+row.id,'Inspect proposed code')])):
+  empty('No assistant drafts have been saved to this account project.')));
+ break;
+case 'assistant-code':
+ account.readCodeDraft(id,i,source=>{
+  if(!source){show('Proposed Python source',empty('This draft needs exactly one fenced Python block.'));return;}
+  show('Proposed Python source',empty('Review the provider-generated code. Saving creates a source file. Execution needs separate approval in the Python lab.')+
+   form('import-assistant-source:'+id,field('path','Relative path','research/assistant-'+i.slice(0,8)+'.py')+
+    '<label for="assistant-python-source">Proposed code</label><textarea id="assistant-python-source" class="source-editor" name="content" readonly>\n'+
+    esc(source)+'</textarea>','Create reviewed Python file'));
+ });
+ break;
+case 'close-file-tab':{
+ writeEditorTabs(id,editorTabs(id).filter(file=>file!==i));
+ if(location.hash.endsWith('/files/'+i))location.hash='research/'+id+'/files';
+ else render();
+ break;
+}
+case 'discard-file-draft':{
+ if(sourceDraft(id,i)&&confirm('Discard unsaved source edits?')){
+  rememberSourceDraft(id,i,null);
+  render();
+ }
+ break;
+}
+case 'diff-file':{
+ const [fileId,index]=String(i).split('/');
+ const current=p&&F.list(p).find(item=>item.id===fileId),previous=current?.revisions[Number(index)];
+ if(!previous)throw Error('Revision unavailable.');
+ const views=CommonEditor.compare(previous.content,current.content);
+ const pane=(label,name,lines)=>'<section><h3>'+esc(label)+'</h3><p>'+esc(name)+'</p><pre>'+
+  lines.map(({text,changed})=>changed?'<mark>'+esc(text)+'</mark>':esc(text)).join('\n')+'</pre></section>';
+ show('Source revision comparison','<div class="source-compare">'+pane('Previous revision',previous.path,views.before)+
+  pane('Current saved source',current.path,views.after)+'</div>');
+ dialog.classList.add('wide-report');
+ break;
+}
 case 'export-file':{const f=F.list(p).find(x=>x.id===i);if(!f)throw Error('File not found.');const url=URL.createObjectURL(new Blob([f.content],{type:'text/plain;charset=utf-8'})),el=document.createElement('a');el.href=url;el.download=f.path.split('/').pop();el.click();setTimeout(()=>URL.revokeObjectURL(url),500);break;}
-case 'delete-file':if(confirm('Delete this file and its revisions?')){update(id,p=>F.remove(p,i));location.hash='research/'+id+'/files';}break;
+case 'delete-file':if(confirm('Delete this file and its revisions?')){rememberSourceDraft(id,i,null);update(id,p=>F.remove(p,i));location.hash='research/'+id+'/files';}break;
 case 'restore-file':{const [fid,n]=String(i).split('/');if(confirm('Restore this revision as a new version?'))update(id,p=>F.restore(p,fid,Number(n)));break;}
 case 'cancel-quant':if(activeQuant?.id===id)activeQuant.cancel();else toast('No active analysis in this project.');break;
 case 'export-multiasset':{
@@ -581,6 +750,23 @@ case 'unwatch':save({...s,watch:s.watch.filter(x=>x!==id)});break;
 case 'inspect':report(p,Number(i),'overview');break;
 case 'report':{const [index,tab]=String(i).split('/');report(p,Number(index),tab);break;}
 case 'export-run':exportData('common-research-run.json',p.runs[Number(i)]);break;
+case 'verify-relationship':{
+ const report=p?.relationshipRuns?.find(run=>run.id===i);
+ if(!report)throw Error('Experiment unavailable.');
+ el.disabled=true;
+ startQuant({operation:'verify-relationship',config:report},'verify/'+id).then(result=>{
+  if(!s.projects.some(project=>project.id===id&&project.relationshipRuns?.includes(report)))return;
+  const outcome=pass=>pass?'Passed':'Review needed';
+  show('Independent holdout check',table(['Check','Result'],[
+   ['Stored predictions match the fitted formula',outcome(result.predictions)],
+   ['Holdout dates and count agree',outcome(result.ordered)],
+   ['Both error measurements recompute',outcome(result.errors)],
+   ['Supplied prediction and outcome release times',result.releaseTimes===null?'Unverified for descriptive analysis':outcome(result.releaseTimes)],
+   ['Holdout error against the training mean',result.beatsBaseline?'Lower':'No improvement'],
+  ])+empty('Checked '+result.rows+' held-out rows. Source vintages, confounding variables, multiple testing and independent training data still require review.'));
+ }).catch(error=>toast(error.message)).finally(()=>{el.disabled=false;});
+ break;
+}
 case 'export-relationship':{
  const run=p?.relationshipRuns?.find(run=>run.id===i);
  if(!run)throw Error('Experiment unavailable.');
@@ -594,15 +780,15 @@ case 'share-relationship':{
   'Holdout RMSE '+run.rmse.toPrecision(5)+'. Training mean baseline RMSE '+run.baselineRmse.toPrecision(5)+'.',
   'Sources '+run.sources.map(source=>source.sha256).join(' and ')+'.',
   'This summary reports an association and a chronological error comparison. Source release times are supplied by the user in predictive mode.'
- ].join('\n')});break;
+ ].join('\n')},account.opened(id)?account.owner():null);break;
 }
 case 'delete-relationship':
  if(p&&confirm('Delete this relationship experiment?')){
   update(id,current=>({...current,relationshipRuns:(current.relationshipRuns||[]).filter(run=>run.id!==i)}));
   location.hash='research/'+id+'/relationship';
  }break;
-case 'share-run':{const r=p?.runs[Number(i)];if(!r)throw Error('Research run not found.');reviewShare(CommonResearchDraft.backtest(p.name,r,{sha256:r.dataset?.sha256,first:r.diagnostics?.first,last:r.diagnostics?.last}));break;}
-case 'share-python':{const r=p?.pythonRuns?.find(run=>run.id===i);if(!r)throw Error('Python run not found.');reviewShare(CommonResearchDraft.python(r));break;}
+case 'share-run':{const r=p?.runs[Number(i)];if(!r)throw Error('Research run not found.');reviewShare(CommonResearchDraft.backtest(p.name,r,{sha256:r.dataset?.sha256,first:r.diagnostics?.first,last:r.diagnostics?.last}),account.opened(id)?account.owner():null);break;}
+case 'share-python':{const r=p?.pythonRuns?.find(run=>run.id===i);if(!r)throw Error('Python run not found.');reviewShare(CommonResearchDraft.python(r),account.opened(id)?account.owner():null);break;}
 case 'share-risk':{const r=(s.riskRuns||[]).find(run=>run.id===id);if(!r)throw Error('Portfolio report not found.');reviewShare(CommonResearchDraft.portfolio(r));break;}
 case 'export-project':exportData('common-project.json',p);break;
 case 'export-source-bundle':{const contents=CommonProjectBundle.serialize(p);exportData('common-project-sources.json',JSON.parse(contents));break;}
@@ -613,13 +799,15 @@ case 'memo':{const m=s.proposals.find(x=>x.id===id);show('Memorandum',form('edit
 case 'delete-memo':if(confirm('Delete private draft?')){save({...s,proposals:s.proposals.filter(x=>x.id!==id)});dialog.close();}break;
 case 'export-ledger':exportData('common-simulation.json',{mode:'simulation',cash:s.cash,orders:s.orders});break;
 case 'reset-paper':if(confirm('Reset simulation?'))save({...s,cash:100000,orders:[]});break;
-case 'export-all':if(blocked){const raw=localStorage.getItem(key);exportData('common-recovery.json',{raw});}else exportData('common-workspace.json',s);break;
-case 'reset-all':if(confirm('Delete all browser-local workspace data and saved CSV sources?')){D.clear().then(()=>{localStorage.removeItem(key);s=M.initial();blocked=false;return refreshDatasets();}).then(render).catch(err=>toast(err.message));}break;
+case 'export-all':if(blocked){const raw=localStorage.getItem(key);exportData('common-recovery.json',{raw});}else exportData('common-workspace.json',deviceState(s));break;
+case 'reset-all':if(confirm('Delete all browser-local workspace data and saved CSV sources?')){D.clear().then(()=>{const mounted=s.projects.find(p=>p.id===activeAccountId);localStorage.removeItem(key);s=M.initial();
+ if(mounted)s.projects.push(mounted);blocked=false;return refreshDatasets();}).then(render).catch(err=>toast(err.message));}break;
 }}catch(err){toast(err.message);}});
 dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren();});
 dialog.addEventListener('click',e=>{if(e.target.closest('a[href^="#"]'))dialog.close();});
 document.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const [act,id,detail]=f.getAttribute('data-form').split(':'),d=Object.fromEntries(new FormData(f)),submit=f.querySelector('button[type=submit],button.primary');if(submit)submit.disabled=true;try{switch(act){
-case 'handoff':if(CommonResearchDraft.stage({title:d.title.trim().slice(0,160),body:d.body.trim()}))location.assign('../live/');break;
+case 'handoff':if(id&&id!==account.owner())throw Error('Sign in again to review this account summary.');
+ if(CommonResearchDraft.stage({title:d.title.trim().slice(0,160),body:d.body.trim()},id||undefined))location.assign('../live/');break;
 case 'relationship-run':{
  const project=s.projects.find(item=>item.id===id);
  if(!project)throw Error('Project unavailable.');
@@ -642,13 +830,16 @@ case 'relationship-run':{
   if(cancel)cancel.hidden=false;
   try{return await pending;}finally{if(cancel)cancel.hidden=true;}
  })();
- const model=M.load(localStorage.getItem(key));
+ const model=account.opened(id)?s:M.load(localStorage.getItem(key));
  const current=model.projects.find(item=>item.id===id);
  if(!current)throw Error('Project was removed.');
  if((current.relationshipRuns||[]).length>=6)throw Error('The project experiment limit was reached.');
  const runId=crypto.randomUUID();
- current.relationshipRuns=[{id:runId,at:new Date().toISOString(),hypothesis:current.alphaHypothesis||null,...result},...(current.relationshipRuns||[])];
- save(model);
+ const runs=[{id:runId,at:new Date().toISOString(),hypothesis:current.alphaHypothesis||null,...result},...(current.relationshipRuns||[])];
+ const mounted=activeAccountId&&s.projects.find(item=>item.id===activeAccountId);
+ const projects=model.projects.map(item=>item.id===id?{...item,relationshipRuns:runs}:item);
+ if(mounted&&!projects.some(item=>item.id===activeAccountId))projects.push(mounted);
+ save({...model,projects});
  location.hash='research/'+id+'/relationship/'+runId;
  break;
 }
@@ -714,8 +905,21 @@ case 'execute-python-cell':{
   return;
 }
 case 'save-cell':{const p=s.projects.find(x=>x.id===id);if(!p)throw Error('Project not found.');const next=N.write(p,d,detail);update(id,()=>next);location.hash='research/'+id+'/notebook';break;}
+case 'import-assistant-source':
+ if(!account.opened(id)||CommonEditor.language(d.path)!=='python')throw Error('Choose a new Python file in the open account project.');
+ // Use the normal source-file write path, with its duplicate-path and revision checks.
 case 'new-file':{const p=s.projects.find(x=>x.id===id);if(!p)throw Error('Project not found.');const next=F.write(p,d.path,d.content);update(id,()=>next);location.hash='research/'+id+'/files/'+next.files.at(-1).id;break;}
-case 'edit-file':update(id,p=>F.write(p,d.path,d.content,detail));break;
+case 'edit-file':{
+ const project=s.projects.find(item=>item.id===id);
+ if(!project)throw Error('Project not found.');
+ const previous=F.list(project).find(file=>file.id===detail);
+ const draft=sourceDraft(id,detail);
+ if(draft&&draft.updated!==previous?.updated&&!confirm('Replace the newer saved revision with this draft?'))return;
+ const next=F.write(project,d.path,d.content,detail);
+ rememberSourceDraft(id,detail,null);
+ update(id,()=>next);
+ break;
+}
 case 'multiasset-run':{
  const project=s.projects.find(item=>item.id===id);
  if(!project)throw Error('Project not found.');
@@ -771,7 +975,7 @@ case 'trade':save(M.trade(s,d));break;
 case 'memo':save({...s,proposals:[...s.proposals,M.proposal(d.title,d.thesis)]});break;
 case 'edit-memo':save({...s,proposals:s.proposals.map(p=>p.id===id?{...M.proposal(d.title,d.thesis),id}:p)});break;
 case 'settings':save(M.settings(s,d));break;
-}if(dialog.open)dialog.close();toast('Saved to this browser.');}catch(err){const progress=f.getAttribute('data-form').startsWith('validate:')?document.querySelector('#quant-progress'):null;if(progress)progress.textContent=err.message;toast(err.message);}finally{if(submit)submit.disabled=false;}});
+}if(dialog.open)dialog.close();toast(account.opened(id)?'Updated. Save an account revision to keep these edits.':'Saved to this browser.');}catch(err){const progress=f.getAttribute('data-form').startsWith('validate:')?document.querySelector('#quant-progress'):null;if(progress)progress.textContent=err.message;toast(err.message);}finally{if(submit)submit.disabled=false;}});
 document.addEventListener('change',e=>{
 const objective=e.target.closest('form[data-form="allocation-run"] select[name="objective"]');
 if(objective){
@@ -794,6 +998,23 @@ if(cellEditor){
  else return;
  const results=document.querySelector('#project-results');
  if(results)results.innerHTML=projectRows();
+});
+document.addEventListener('input',event=>{
+ const edit=event.target.closest('form[data-form^="edit-file:"]');
+ if(!edit)return;
+ const [,projectId,fileId]=edit.dataset.form.split(':');
+ const project=s.projects.find(item=>item.id===projectId);
+ const file=project&&F.list(project).find(item=>item.id===fileId);
+ if(!file)return;
+ const path=edit.elements.path.value,content=edit.elements.content.value;
+ rememberSourceDraft(projectId,fileId,path===file.path&&content===file.content?null:
+  {path,content,updated:sourceDraft(projectId,fileId)?.updated||file.updated});
+});
+window.addEventListener('beforeunload',event=>{
+ if(activeAccountId&&(s.projects.find(project=>project.id===activeAccountId)!==accountBaseline||hasAccountDraft(activeAccountId))){
+  event.preventDefault();
+  event.returnValue='';
+ }
 });
 window.addEventListener('hashchange',()=>{if(dataLoaded)render();});document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('[data-act="search"]')?.click();}});app.textContent='Loading research workspace…';refreshDatasets().then(render);
 })();
