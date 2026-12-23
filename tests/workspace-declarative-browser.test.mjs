@@ -49,6 +49,11 @@ try{
  assert.equal(spec.entry.conditions.length,2);
  await page.reload();
  await page.getByRole('heading',{name:'Strategy assumptions and provenance'}).waitFor();
+ await page.getByRole('button',{name:'Review strategy summary for sharing'}).click();
+ const dialog=page.getByRole('dialog');
+ assert.match(await dialog.getByLabel('Research summary').inputValue(),/Input fingerprints/);
+ assert.doesNotMatch(await dialog.getByLabel('Research summary').inputValue(),/FIRST\.csv|Date,Close,Volume/);
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
  await page.getByRole('link',{name:/Open equity in Canvas/}).click();
  await page.getByRole('button',{name:'Load strategy equity'}).click();
  await page.locator('#provenance').filter({hasText:'common-multiasset-declarative-v3'}).waitFor();

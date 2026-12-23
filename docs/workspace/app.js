@@ -464,7 +464,7 @@ function multiAssetDesk(project,runId,reportPage){
   ]))+empty('Strategy signals use common closes. Signal exits, stops and targets execute at the next common close, so gaps can worsen or improve execution. Sales fund same-close buys in this simulation. Simultaneous entries are scaled against available cash. Prices are treated as USD. The model excludes settlement delays, shorting, intrabar fills and taxes.')+
   (cfg.spec?empty('Volume-limited orders use the prior common close’s reported share volume as a proxy. Unfilled entries expire; remaining exits are retried. The benchmark assumes full fills.')+
     '<pre>'+esc(JSON.stringify(cfg.spec,null,2))+'</pre>'+b('export-strategy-spec:'+project.id+':'+run.id,'Export strategy specification'):'')+
-  '<div class="row">'+external('canvas/?strategy='+encodeURIComponent(run.id),'Open equity in Canvas')+b('export-multiasset:'+project.id+':'+run.id,'Export multi-asset report')+b('delete-multiasset:'+project.id+':'+run.id,'Delete multi-asset report')+'</div>');
+  '<div class="row">'+external('canvas/?strategy='+encodeURIComponent(run.id),'Open equity in Canvas')+b('export-multiasset:'+project.id+':'+run.id,'Export multi-asset report')+b('share-multiasset:'+project.id+':'+run.id,'Review strategy summary for sharing')+b('delete-multiasset:'+project.id+':'+run.id,'Delete multi-asset report')+'</div>');
  }
  if(tab==='comparison'){
   const datasetKey=item=>item.assets.map(asset=>asset.id).sort().join(',');
@@ -783,6 +783,21 @@ case 'export-strategy-spec':{
  const run=p?.multiAssetRuns?.find(item=>item.id===i);
  if(!run?.config?.spec)throw Error('Strategy specification unavailable.');
  exportData('common-strategy-spec.json',run.config.spec);
+ break;
+}
+case 'share-multiasset':{
+ const run=p?.multiAssetRuns?.find(item=>item.id===i);
+ if(!run)throw Error('Multi-asset report unavailable.');
+ const fingerprints=run.assets.map(asset=>/^[a-f0-9]{64}$/.test(asset.id)?asset.id:'Unavailable');
+ const body=[
+  'Historical close-to-close simulation. No live execution or predicted performance.',
+  'Engine '+run.version+' · Holdout '+run.testFrom+' through '+run.testThrough+'.',
+  'Net simulated return '+pct(run.metrics.totalReturn)+' · equal-weight buy-and-hold '+pct(run.benchmark.totalReturn)+'.',
+  'Per-side commission '+run.config.commissionBps+' bps; slippage '+run.config.slippageBps+
+   ' bps; additional impact '+(run.config.spec?.impactBps||0)+' bps.',
+  'Input fingerprints (SHA-256): '+fingerprints.join(', ')+'.'
+ ].join('\n');
+ reviewShare({title:('Multi-asset strategy · '+p.name).slice(0,160),body},account.opened(id)?account.owner():null);
  break;
 }
 case 'export-multiasset':{
