@@ -31,9 +31,15 @@ shared/shell.css
 shared/shell.js
 styles.css
 terminal/analytics.js
+terminal/corporate-artifacts.js
+terminal/corporate-evidence.js
+terminal/corporate-terminal.js
 terminal/index.html
+terminal/ownership-ui.js
 terminal/terminal.css
 terminal/terminal.js
+terminal/valuation-ui.js
+terminal/valuation.js
 workspace/account-document.js
 workspace/account-projects.js
 workspace/alpha/app.js
@@ -64,5 +70,6 @@ workspace/relationship.js
 workspace/report-controls.js
 workspace/report.js
 workspace/risk.js
+workspace/strategy-builder.js
 workspace/strategy.js
 workspace/style.css

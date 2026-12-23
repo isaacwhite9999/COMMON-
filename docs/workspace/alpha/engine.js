@@ -6,7 +6,7 @@
   'use strict';
   const rules=Object.freeze({
     'treasury:bills': Object.freeze({
-      topic:'Fixed income and liquidity', difficulty:'Intermediate', transform:'monthly-change',
+      topic:'Fixed income and liquidity', difficulty:'Intermediate', transform:'monthly-change', changeUnit:'percentage points',
       question:'Do changes in Treasury bill funding rates precede changes in short-term financing activity?',
       rationale:'Treasury bill rates provide a public benchmark for short-duration borrowing costs.',
       mechanism:'A higher benchmark rate can raise the cost of rolling over short-term debt. Some borrowers may reduce issuance or extend maturities.',
@@ -18,7 +18,7 @@
       evidence:'https://fiscaldata.treasury.gov/datasets/average-interest-rates-treasury-securities/'
     }),
     'bls:CUUR0000SA0': Object.freeze({
-      topic:'Inflation and consumer demand',difficulty:'Intermediate',transform:'year-over-year',
+      topic:'Inflation and consumer demand',difficulty:'Intermediate',transform:'year-over-year', changeUnit:'percent year over year',
       question:'Does a change in consumer inflation precede a slowdown in real retail demand?',
       rationale:'When consumer prices rise faster than income, households can purchase fewer goods with the same budget.',
       mechanism:'Purchasing power can decline. Consumers may defer discretionary purchases or shift between categories.',
@@ -30,7 +30,7 @@
       evidence:'https://www.bls.gov/cpi/'
     }),
     'bls:CES0000000001': Object.freeze({
-      topic:'Labor markets and household spending', difficulty:'Intermediate', transform:'monthly-change',
+      topic:'Labor markets and household spending', difficulty:'Intermediate', transform:'monthly-change', changeUnit:'thousand jobs',
       question:'Do slower payroll gains precede changes in real household consumption?',
       rationale:'Payroll employment measures the number of jobs across nonfarm American establishments.',
       mechanism:'Slower job creation can limit growth in aggregate labor income and spending.',
@@ -42,7 +42,7 @@
       evidence:'https://www.bls.gov/ces/'
     }),
     'worldbank:USA:FP.CPI.TOTL.ZG': Object.freeze({
-      topic:'Inflation and private investment', difficulty:'Advanced',transform:'annual-change',
+      topic:'Inflation and private investment', difficulty:'Advanced',transform:'annual-change', changeUnit:'percentage points',
       question:'Do changes in annual inflation precede changes in U.S. private investment intensity?',
       rationale:'Inflation and financing conditions affect the cost and timing of long-lived investment.',
       mechanism:'Rising financing and input costs can delay projects, although re-accelerating demand may offset the effect.',
@@ -52,6 +52,31 @@
       confounders:'Recessions, monetary policy, capacity utilization, demand growth and structural changes.',
       method:'Compare lagged inflation acceleration with an autoregressive baseline using blocked chronological validation and regime sensitivity.',
       evidence:'https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG'
+    }),
+    'bls:CES2000000001': Object.freeze({
+      topic:'Construction and industrial materials', difficulty:'Intermediate', transform:'monthly-change', changeUnit:'thousand jobs',
+      question:'Do changes in construction payrolls precede changes in demand for building materials?',
+      rationale:'Payroll employment is a released national indicator of activity at construction establishments.',
+      mechanism:'A backlog that brings more crews onto projects may also increase orders for materials as work progresses.',
+      target:'Monthly real construction spending, building materials shipments and construction employment releases',
+      direction:'Stronger hiring may precede stronger materials demand if hours worked and utilization also rise.',
+      lag:'One to three months, fixed before testing.',
+      confounders:'Project mix, hours per worker, weather, wage changes, permits, material inventories and revisions.',
+      method:'Compare a model containing lagged payroll changes and released controls with a baseline using the outcome history. Test residential and infrastructure proxies separately.',
+      evidence:'https://www.bls.gov/ces/'
+    }),
+    'noaa:cag:110:tavg': Object.freeze({
+      topic:'Weather and electricity demand', difficulty:'Intermediate', transform:'same-month-difference', changeUnit:'°F from the same month a year earlier',
+      months:Object.freeze([6,7,8]),
+      question:'Do unusually warm summer months coincide with higher U.S. electricity demand?',
+      rationale:'Warm summer weather can increase cooling demand. NOAA publishes aggregate monthly temperatures for the contiguous United States.',
+      mechanism:'More cooling can raise electricity use. Heating, efficiency, prices and the location of demand can change the relationship.',
+      target:'Monthly electricity consumption or sales for the same geography, with regional population-weighted degree-days and electricity prices as controls',
+      direction:'Warmer summer conditions may coincide with higher cooling load.',
+      lag:'Contemporaneous comparison during June–August. Treat other seasons separately.',
+      confounders:'Holidays, changes in population and industry load, regional weather, equipment efficiency, electricity prices and supply disruptions.',
+      method:'Compare same-calendar-month temperature differences first. Evaluate a summer-only demand model against a seasonal baseline on a chronological holdout. Test whether degree-days improve fit.',
+      evidence:'https://www.eia.gov/energyexplained/units-and-calculators/degree-days.php'
     })
   });
 
@@ -61,6 +86,7 @@
   }
 
   function changes(snapshot,transform){
+    const yearComparison=transform==='year-over-year'||transform==='same-month-difference';
     const periods=new Map();
     const sorted=snapshot.observations.slice().sort((a,b)=>a.observationDate.localeCompare(b.observationDate));
     for(const item of sorted){
@@ -74,7 +100,7 @@
       const day=item.observationDate;
       const year=Number(day.slice(0,4)),month=Number(day.slice(5,7));
       const period=transform==='annual-change'?year:year*12+month;
-      const previous=periods.get(period-(transform==='year-over-year'?12:1));
+      const previous=periods.get(period-(yearComparison?12:1));
       const current=periods.get(period);
       if(!Number.isFinite(previous)||!Number.isFinite(current)||(transform==='year-over-year'&&previous<=0))
         return {date:day,change:null};
@@ -86,7 +112,7 @@
     const id=snapshot.provenance.id;
     if(!Object.hasOwn(rules,id))throw Error('This series has no reviewed hypothesis rule.');
     const rule=rules[id];
-    const history=changes(snapshot,rule.transform);
+    const history=changes(snapshot,rule.transform).filter(item=>!rule.months||rule.months.includes(Number(item.date.slice(5,7))));
     const latest=history.findLast(item=>item.change!==null);
     if(!latest)throw Error('This source window has no comparable periods.');
     const prior=history.filter(item=>item.date<latest.date&&item.change!==null).slice(-12);
@@ -114,10 +140,11 @@
       rule.question,'Economic rationale\n'+rule.rationale,'Mechanism\n'+rule.mechanism,
       'Predictor\n'+p.title+' ('+p.id+', '+p.unit+')','Outcome and required inputs\n'+rule.target,
       'Direction and lag\n'+rule.direction+' '+rule.lag,'Alternatives and confounders\n'+rule.confounders,
-      'Method\n'+rule.method,'Observed input\n'+latest.date+' · '+rule.transform+' · '+latest.change+
+      'Method\n'+rule.method,'Observed input\n'+latest.date+' · '+rule.transform+' · '+latest.change+' '+rule.changeUnit+
         (baseline?'\nPrior '+baseline.size+' comparable observations · median '+baseline.center+' · MAD '+baseline.mad:'\nInsufficient baseline for anomaly scoring.'),
       'Validation and rejection criteria\nFreeze lag and controls before the holdout. Compare against the baseline and record a negative result if the added variable does not improve holdout error. Correct for multiple tested horizons and check regime stability.',
-      'Publication timing and reproducibility\nSource vintage timestamps are required before predictive testing. Observation dates do not establish information availability. Correlation does not establish causation.',
+      'Publication timing and reproducibility\nSource vintage timestamps are required before predictive testing. Observation dates do not establish information availability. Correlation does not establish causation.'+
+        (p.limitations?'\n'+p.limitations:''),
       'Difficulty and compute\n'+rule.difficulty+'. Single-series screening fits browser compute. Multivariate validation needs authorized outcome and control data.',
       ...(result.pairedScreen?['Observed cross-source association\n'+result.pairedScreen.pairs+' months, '+
         result.pairedScreen.first+' to '+result.pairedScreen.last+'. Pearson correlation '+result.pairedScreen.association.toPrecision(5)+

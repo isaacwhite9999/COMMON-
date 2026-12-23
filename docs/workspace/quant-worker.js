@@ -1,8 +1,8 @@
 importScripts('../lab/research-engine.js','quant.js','risk.js','strategy.js','canvas/engine.js','relationship.js');
 
-function parseSource(source){
+function parseSource(source,options){
  if(typeof source!=='string'||source.length>16_000_000)throw Error('Dataset is too large.');
- return COMMON_RESEARCH_ENGINE.parseCsv(source);
+ return COMMON_RESEARCH_ENGINE.parseCsv(source,options);
 }
 
 self.onmessage=async event=>{
@@ -28,10 +28,17 @@ self.onmessage=async event=>{
    const maximum=operation==='multiasset'?CommonStrategy.MAX_ASSETS:8;
    if(!Array.isArray(assets)||assets.length<2||assets.length>maximum)throw Error('Choose two to '+maximum+' distinct datasets.');
    const inputs=assets.map(({id,label,weight,source})=>{
-    const {bars,diagnostics}=parseSource(source);
+    const {bars,diagnostics}=parseSource(source,{dailyOnly:config?.rule==='custom'});
     return {id,label,weight,bars,adjustedClose:diagnostics.hasAdjustedClose};
    });
    const result=operation==='multiasset'?CommonStrategy.run(inputs,config):CommonRisk.optimize(inputs,config);
+   if(operation==='multiasset'&&result.config.spec){
+    result.validation=CommonStrategy.validateRun(result);
+    const stressed=CommonStrategy.run(inputs,{...config,commissionBps:Math.min(1000,2*config.commissionBps),
+      slippageBps:Math.min(500,2*config.slippageBps),spec:{...config.spec,impactBps:Math.min(500,2*config.spec.impactBps)}});
+    result.validation.costStress={totalReturn:stressed.metrics.totalReturn,benchmarkReturn:stressed.benchmark.totalReturn,
+      commissionBps:stressed.config.commissionBps,slippageBps:stressed.config.slippageBps,impactBps:stressed.config.spec.impactBps};
+   }
    self.postMessage({ok:true,result});
    return;
   }

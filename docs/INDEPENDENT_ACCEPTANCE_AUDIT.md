@@ -2,7 +2,7 @@
 
 Original audit baseline `aa0f89a` (design branch including integration), plus the messaging and Python control corrections in this audit. This is a source and disposable-test audit. Hosted identity, staging integrations, actual provider credentials, assistive technology, and live money were outside the verification environment.
 
-**Candidate granular totals** 94 verified, 3 unverified, 177 partial, 155 missing, 0 broken, 21 external gate.
+**Candidate granular totals** 94 verified, 3 unverified, 178 partial, 154 missing, 0 broken, 21 external gate.
 
 Verified = fully implemented and verified within the stated feature scope. Unverified = implemented but unverified. Partial = partially implemented. Missing = no matching working path found in the inspected domain. Broken = an existing path demonstrably fails. External gate = blocked by an external dependency or regulatory requirement. A prerequisite or numerical engine alone does not establish feature acceptance.
 
@@ -189,7 +189,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-108 | Buy and hold benchmark | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-109 | Custom Python strategies | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-110 | Trading-language support where permitted | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-111 | Event-driven backtest engine | Partial | Q2 | The worker applies SMA, trailing-return and combined signals at aligned daily closes and schedules fills for the next close. Intraday events, custom strategy plugins and venue modeling remain open. |
+| QUANT-111 | Event-driven backtest engine | Partial | Q2 | Custom daily rules accept versioned Boolean entry and exit conditions, and queue trades for the next common close. Intraday models and approved Python plugins remain open. |
 | QUANT-112 | Multi-asset backtests | Verified | Q2 | Project runs simulate two to six aligned historical series in a shared cash account, compare an equal-weight benchmark and save provenance. |
 | QUANT-113 | Intraday backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
 | QUANT-114 | Options backtests | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
@@ -197,7 +197,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-116 | Transaction commissions | Verified | Q2 | Numeric fixtures and saved reports verify per-side basis-point commissions affect fills and cash. |
 | QUANT-117 | Slippage | Verified | Q2 | Model applies adverse basis-point slippage on each side, with separate assumptions and reported costs. Volume and market-impact-derived slippage remain separate. |
 | QUANT-118 | Market impact assumptions | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-119 | Liquidity and volume constraints | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
+| QUANT-119 | Liquidity and volume constraints | Partial | Q | The daily strategy can constrain order size using prior reported share volume and retry remaining exits. This is a liquidity proxy. Actual fills and market depth are unverified. |
 | QUANT-120 | Stop-loss and target rules | Verified | Q2 | Optional stop and profit target signals use observed close, execute at next common close and record the fill reason. No intrabar stop claim. |
 | QUANT-121 | Position sizing | Verified | Q2 | Entries use a bounded fraction of prior equity, rescaling simultaneous entries to available cash. No borrowing or commitment of actual assets. |
 | QUANT-122 | Leverage and margin accounting | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
@@ -212,7 +212,7 @@ The candidate branch `codex/common-core-engines` starts from PR #38 plus the com
 | QUANT-131 | Monte Carlo and bootstrap | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-132 | Market regime classification | Verified | Q | Bounded daily research workflows; chronological, perturbation, numerical and browser tests passed. |
 | QUANT-133 | Regime-conditioned simulations | Missing | Q | Chronological daily research engines; no matching simulation or validation method |
-| QUANT-134 | Sensitivity analysis | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
+| QUANT-134 | Sensitivity analysis | Partial | Q | Custom daily strategy reports compare the configured holdout with a higher-cost replay using the same inputs and dates. Broader parameter stability and selection-bias controls remain open. |
 | QUANT-135 | Parameter stability | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-136 | Time-series cross-validation | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |
 | QUANT-137 | Overfitting diagnostics | Partial | Q | Python sandbox or daily historical engine supplies a limited baseline; no complete workflow for the named scope. |

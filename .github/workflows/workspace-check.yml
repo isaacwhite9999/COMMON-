@@ -16,6 +16,7 @@ jobs:
       - run: node --check docs/live-community.js && node --check docs/capital-model.js && node tests/capital-model.test.cjs && node --check docs/capital-ledger.js && node tests/capital-ledger.test.cjs && node --check docs/agent-desk.js && node tests/agent-desk.test.cjs
       - run: node --test tests/project-bundle.test.cjs tests/project-file-search.test.cjs
       - run: node --check docs/workspace/strategy.js && node tests/workspace-strategy.test.cjs
+      - run: node --test tests/workspace-declarative-strategy.test.cjs tests/corporate-evidence.test.cjs tests/corporate-ownership-ui.test.cjs tests/corporate-valuation.test.cjs
       - run: node --test tests/canvas-engine.test.cjs tests/canvas-application.test.cjs
       - run: node --test tests/alpha-discovery.test.cjs tests/workspace-relationship.test.cjs tests/workspace-account-document.test.cjs
       - run: node --check docs/workspace/report.js && node tests/workspace-report.test.cjs
@@ -49,6 +50,8 @@ jobs:
           node tests/canvas-account-browser.test.mjs
           node tests/lab-browser.test.mjs
           node tests/terminal-browser.test.mjs
+          node tests/corporate-terminal-browser.test.mjs
+          node tests/workspace-declarative-browser.test.mjs
           node tests/capital-statement-browser.test.mjs
   agent:
     runs-on: ubuntu-24.04

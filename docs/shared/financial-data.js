@@ -5,6 +5,11 @@
 })(globalThis, function () {
   'use strict';
   const treasuryRates = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?fields=record_date,security_desc,avg_interest_rate_amt&filter=security_desc:eq:Treasury%20Bills&sort=-record_date&page%5Bsize%5D=72';
+  const weatherYear = new Date().getUTCFullYear();
+  const weatherStart = weatherYear - 10;
+  const weatherSeries = 'noaa:cag:110:tavg';
+  const weatherUrl = 'https://www.ncei.noaa.gov/access/monitoring/climate-at-a-glance/national/time-series/110/tavg/1/0/'+weatherStart+'-'+weatherYear+'.json';
+  const constructionSeries = 'bls:CES2000000001';
   const catalog = Object.freeze([
     { id:'treasury:bills', title:'Treasury bill average interest rate', provider:'U.S. Treasury Fiscal Data',
       unit:'percent', frequency:'monthly', coverage:'Latest 72 published record dates', url:treasuryRates,
@@ -19,6 +24,14 @@
     { id:'bls:CES0000000001', title:'U.S. total nonfarm employment, seasonally adjusted', provider:'Bureau of Labor Statistics',
       unit:'thousands of jobs', frequency:'monthly', coverage:'Latest public API window',
       url:'https://api.bls.gov/publicAPI/v2/timeseries/data/CES0000000001', terms:'https://www.bls.gov/bls/linksite.htm' },
+    { id:constructionSeries, title:'U.S. construction payroll employment, seasonally adjusted', provider:'Bureau of Labor Statistics',
+      unit:'thousands of jobs', frequency:'monthly', coverage:'Latest public API window',
+      url:'https://api.bls.gov/publicAPI/v2/timeseries/data/CES2000000001', terms:'https://www.bls.gov/bls/linksite.htm',
+      limitations:'National industry payroll estimates may be preliminary or revised. Employment excludes self-employed workers and does not measure permits or construction output.' },
+    { id:weatherSeries, title:'Contiguous U.S. monthly average temperature', provider:'NOAA National Centers for Environmental Information',
+      unit:'degrees Fahrenheit', frequency:'monthly', coverage:'Calendar years '+weatherStart+'–'+weatherYear+' as released',
+      url:weatherUrl, terms:'https://www.noaa.gov/disclaimer',
+      limitations:'National monthly averages obscure regional extremes, population exposure and daily degree-days. Publication and revision vintages are unavailable in this response.' },
   ].map(Object.freeze));
   const byId = new Map(catalog.map(series => [series.id, series]));
 
@@ -47,6 +60,27 @@
     });
   }
 
+  function noaaTemperature(payload) {
+    if (payload?.description?.title !== 'Contiguous U.S. Average Temperature' ||
+        payload.description.units !== 'Degrees Fahrenheit' || !payload.data ||
+        typeof payload.data !== 'object' || Array.isArray(payload.data)) {
+      throw Error('Unexpected NOAA temperature series.');
+    }
+    const months = Object.entries(payload.data);
+    if (!months.length || months.length > 132) throw Error('Unexpected NOAA coverage window.');
+    return months.map(([month, observation]) => {
+      const year = Number(month.slice(0,4));
+      if (!/^\d{4}(0[1-9]|1[0-2])$/.test(month) || year<weatherStart || year>weatherYear) {
+        throw Error('Unexpected NOAA observation month.');
+      }
+      const value = observation?.value;
+      if (value!==null && (!Number.isFinite(value) || value<-100 || value>150)) {
+        throw Error('Unexpected NOAA temperature value.');
+      }
+      return row(month.slice(0,4)+'-'+month.slice(4)+'-01',value);
+    });
+  }
+
   const adapters = new Map([
     ['treasury:bills', payload => {
       if (!Array.isArray(payload?.data) || !payload.data.length || payload.data.length > 72)
@@ -68,7 +102,9 @@
         return row(item.date+'-01-01',item.value);
       });
     }],
-    ['bls:CES0000000001', payload => blsMonthly('CES0000000001',payload)]
+    ['bls:CES0000000001', payload => blsMonthly('CES0000000001',payload)],
+    [constructionSeries, payload => blsMonthly('CES2000000001',payload)],
+    [weatherSeries, noaaTemperature]
   ]);
 
   function normalize(id, payload, {from='', through='', retrievedAt=new Date().toISOString()}={}) {

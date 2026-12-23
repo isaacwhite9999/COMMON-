@@ -384,7 +384,7 @@ if(current==='regimes')content=section('Historical market regimes',run.regimes?t
 if(current==='trades')content=section('Simulated position changes',run.trades?table(['Execution date','Signal date','Action','Hypothetical close','Cost (bps)','Fold'],run.trades.slice(-200).reverse().map(x=>[esc(x.date),esc(x.signalDate),esc(x.side),x.price.toFixed(4),(x.feeFraction*10000).toFixed(2),x.fold]))+empty('Showing up to 200 latest changes of '+run.trades.length+'. Full ledger in JSON export. Positions are modeled at the preceding close, not actual trades. No forced close at the final date.'):empty('This legacy result does not contain a transaction log.'));
 return a(base,'← Validation history')+tabs(base+'/'+run.id,[['performance','Performance'],['folds','Walk-forward folds'],['parameters','Parameter grid'],['regimes','Market regimes'],['trades','Trade log'],['source','Data & methods']],current)+content;}
 const strategyNumber=(key,label,value,min,max,step='any')=>'<label>'+esc(label)+'<input type="number" name="'+key+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'" required></label>';
-const strategyRules=[['trend','SMA trend'],['momentum','Trailing return'],['both','SMA trend and trailing return']];
+const strategyRules=[['trend','SMA trend'],['momentum','Trailing return'],['both','SMA trend and trailing return'],['custom','Build rules']];
 function multiAssetDesk(project,runId,reportPage){
  const base='research/'+project.id+'/multiasset',runs=project.multiAssetRuns||[],run=runs.find(item=>item.id===runId);
  const jobId='multiasset/'+project.id;
@@ -410,7 +410,8 @@ function multiAssetDesk(project,runId,reportPage){
   const ready=section('Multi-asset strategy',empty('Choose two to six daily datasets quoted in USD. The selected signals apply at each asset’s common close. Orders use the next common close. Set stop and target to zero to disable them.')+
    a('datasets','Manage saved datasets')+(dataError?empty(dataError)+b('reload-datasets','Retry'):datasets.filter(D.isPriceDataset).length>=2?
    form('multiasset-run:'+project.id,'<div class="grid">'+fields+select('rule','Entry and exit signals',strategyRules,'trend')+
-    select('evidence','Related research evidence',experiments,evidence)+settings+'</div>','Run multi-asset backtest')+
+    select('evidence','Related research evidence',experiments,evidence)+settings+'</div>'+
+    CommonStrategyBuilder.render(F.list(project),select,strategyNumber,field,b('save-strategy-spec:'+project.id,'Save specification to project')),'Run multi-asset backtest')+
    '<p id="multiasset-progress" role="status" class="muted">'+(pending?'Running historical simulation…':'')+'</p>'+
    '<button type="button" data-act="cancel-quant:'+esc(jobId)+'" data-multiasset-cancel '+(pending?'':'hidden')+'>Cancel multi-asset run</button>':
    empty('Import at least two daily CSV datasets to begin.')));
@@ -419,7 +420,7 @@ function multiAssetDesk(project,runId,reportPage){
      esc(r.testFrom+' → '+r.testThrough),pct(r.metrics.totalReturn),pct(r.benchmark.totalReturn),a(base+'/'+r.id,'Open multi-asset report'),
    ])):empty('No multi-asset runs saved.'));
  }
- const tab=['performance','trade-log','assumptions','comparison'].includes(reportPage)?reportPage:'performance';
+ const tab=['performance','trade-log','assumptions','comparison','validation'].includes(reportPage)?reportPage:'performance';
  const cfg=run.config;
  const label=config=>strategyRules.find(([key])=>key===(config.rule||'trend'))?.[1]||'Strategy';
  const rule=label(cfg);
@@ -451,7 +452,7 @@ function multiAssetDesk(project,runId,reportPage){
   content=section('Strategy assumptions and provenance',table(['Input','Value'],[
    ['Engine',esc(run.version)],['First common close',esc(run.firstCommonDate)],['Warm-up through',esc(run.warmupThrough)],
    ['Holdout fraction',pct(cfg.holdout)],['Signals',esc(rule)],
-   ...(cfg.rule==='momentum'?[]:[['Fast / slow closes',cfg.fast+' / '+cfg.slow]]),
+   ...(['momentum','custom'].includes(cfg.rule)?[]:[['Fast / slow closes',cfg.fast+' / '+cfg.slow]]),
    ...(cfg.momentumPeriod?[['Trailing return lookback and threshold',cfg.momentumPeriod+' closes / '+pct(cfg.momentumThreshold)]]:[]),
    ['Initial capital',money(cfg.capital)],
    ...(run.experimentId?[['Related relationship experiment',(project.relationshipRuns||[]).some(item=>item.id===run.experimentId)?
@@ -460,14 +461,17 @@ function multiAssetDesk(project,runId,reportPage){
    ['Stop / target',pct(cfg.stopLoss)+' / '+pct(cfg.takeProfit)],
   ])+table(['Dataset','Price basis','Excluded closes','SHA-256'],run.assets.map(asset=>[
     esc(asset.label),esc(asset.priceBasis),String(asset.omittedCloses),esc(asset.id),
-  ]))+empty('Strategy signals use common closes. Signal exits, stops and targets execute at the next common close, so gaps can worsen or improve execution. Sales fund same-close buys in this simulation. Simultaneous entries are scaled against available cash. Prices are treated as USD. The model assumes no settlement delay, shorting, intrabar fills, taxes, liquidity constraints or market impact.')+
+  ]))+empty('Strategy signals use common closes. Signal exits, stops and targets execute at the next common close, so gaps can worsen or improve execution. Sales fund same-close buys in this simulation. Simultaneous entries are scaled against available cash. Prices are treated as USD. The model excludes settlement delays, shorting, intrabar fills and taxes.')+
+  (cfg.spec?empty('Volume-limited orders use the prior common close’s reported share volume as a proxy. Unfilled entries expire; remaining exits are retried. The benchmark assumes full fills.')+
+    '<pre>'+esc(JSON.stringify(cfg.spec,null,2))+'</pre>'+b('export-strategy-spec:'+project.id+':'+run.id,'Export strategy specification'):'')+
   '<div class="row">'+external('canvas/?strategy='+encodeURIComponent(run.id),'Open equity in Canvas')+b('export-multiasset:'+project.id+':'+run.id,'Export multi-asset report')+b('delete-multiasset:'+project.id+':'+run.id,'Delete multi-asset report')+'</div>');
  }
  if(tab==='comparison'){
   const datasetKey=item=>item.assets.map(asset=>asset.id).sort().join(',');
   const fingerprint=datasetKey(run),dates=run.testDates.join(',');
   const comparable=runs.filter(item=>item.id!==run.id&&datasetKey(item)===fingerprint&&item.testDates.join(',')===dates&&
-   ['capital','size','commissionBps','slippageBps','stopLoss','takeProfit'].every(key=>item.config[key]===cfg[key]));
+   ['capital','size','commissionBps','slippageBps','stopLoss','takeProfit'].every(key=>item.config[key]===cfg[key])&&
+   ['participation','impactBps','trailingStop'].every(key=>(item.config.spec?.[key]||0)===(cfg.spec?.[key]||0)));
   content=section('Matched multi-asset run comparison',empty('Reports share exact source fingerprints, holdout dates, capital, sizing, execution costs, stop and target settings.')+
    (comparable.length?table(['Signals','Net return','Benchmark','Excess return','Max drawdown','Executions'],[run,...comparable].map(item=>[
     a(base+'/'+item.id+'/assumptions',label(item.config)+(item.id===run.id?' (selected)':'')+' · '+day(item.at)),
@@ -475,8 +479,33 @@ function multiAssetDesk(project,runId,reportPage){
     pct(item.metrics.maxDrawdown),item.totals.executions,
    ]))+empty('If these results influence strategy selection, reserve a new unseen evaluation window.'):empty('Run a second strategy on the same data, holdout and execution settings.')));
  }
+ if(tab==='validation'&&run.validation){
+  const v=run.validation, replay=v.costStress;
+  const pass=result=>result?'Passed':'Review needed';
+  content=section('Backtest checks',table(['Check','Result'],[
+   ['Final cash plus marked positions',pass(v.markReconciled)],
+   ['Normalized equity reconciliation',pass(v.normalizedEquityReconciled)],
+   ['Retained signals preceded execution',pass(v.chronologicalTrades)],
+   ['Excess return over buy and hold',pct(v.excessReturn)],
+   ['Volume-limited entry orders',run.liquidity.limitedEntries],
+   ['Volume-limited exit attempts',run.liquidity.limitedExits],
+   ['Positions still scheduled for liquidation',run.liquidity.unfilledExits]
+  ]))+section('Cost sensitivity',table(['Holdout','Strategy','Buy and hold'],[
+   ['Configured costs',pct(run.metrics.totalReturn),pct(run.benchmark.totalReturn)],
+   ['Higher costs · '+replay.commissionBps+' commission / '+replay.slippageBps+' slippage / '+replay.impactBps+' impact bps',
+    pct(replay.totalReturn),pct(replay.benchmarkReturn)]
+  ]))+empty('Replay doubles costs up to their bounds. Both runs use the same holdout.')+
+   (v.risk?section('Downside and benchmark risk',table(['Measure','Result'],[
+     ['Annualized downside deviation',pct(v.risk.downsideDeviation)],['Sortino',v.risk.sortino?.toFixed(3)??'Unavailable'],
+     ['Annualized tracking error',pct(v.risk.trackingError)],['Information ratio',v.risk.informationRatio?.toFixed(3)??'Unavailable'],
+     ['Benchmark beta',v.risk.beta?.toFixed(3)??'Unavailable'],['Annualized arithmetic alpha',pct(v.risk.annualAlpha)]
+   ])+empty(v.risk.observations+' common close-to-close returns. Assumes 252 periods per year and zero minimum acceptable return. Alpha is a benchmark regression intercept.')):'')+
+   section('Seeded block bootstrap',table(['Seed','Paths','Block length','5th percentile','Median','95th percentile'],[
+    [v.bootstrap.seed,v.bootstrap.paths,v.bootstrap.block,pct(v.bootstrap.percentiles.p05),pct(v.bootstrap.percentiles.p50),pct(v.bootstrap.percentiles.p95)]
+   ])+empty(v.bootstrap.caution));
+ }
  return a(base,'← Multi-asset run history')+tabs(base+'/'+run.id,[['performance','Performance'],['trade-log','Multi-asset trades'],
-  ['assumptions','Strategy assumptions'],['comparison','Compare multi-asset runs']],tab)+content;
+  ['assumptions','Strategy assumptions'],['comparison','Compare multi-asset runs'],...(run.validation?[['validation','Validation checks']]:[])],tab)+content;
 }
 const relationshipTransforms=[['level','Original level'],['month-change','Change from previous month'],['year-growth','Year-over-year percent change']];
 function relationshipDesk(project,id){
@@ -737,6 +766,25 @@ case 'export-file':{const f=F.list(p).find(x=>x.id===i);if(!f)throw Error('File 
 case 'delete-file':if(confirm('Delete this file and its revisions?')){rememberSourceDraft(id,i,null);update(id,p=>F.remove(p,i));location.hash='research/'+id+'/files';}break;
 case 'restore-file':{const [fid,n]=String(i).split('/');if(confirm('Restore this revision as a new version?'))update(id,p=>F.restore(p,fid,Number(n)));break;}
 case 'cancel-quant':if(activeQuant?.id===id)activeQuant.cancel();else toast('No active analysis in this project.');break;
+case 'save-strategy-spec':{
+ const form=el.closest('form');
+ if(!p||!form)throw Error('Project strategy editor unavailable.');
+ const data=Object.fromEntries(new FormData(form));
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,45}$/.test(data.specName))throw Error('Use a file name with letters, digits, dashes or underscores.');
+ el.disabled=true;
+ void CommonStrategyBuilder.read(F.list(p),data).then(spec=>{
+  if(!s.projects.some(project=>project.id===id))return;
+  update(id,project=>F.write(project,'strategies/'+data.specName+'.json',JSON.stringify(spec,null,2)));
+  toast('Strategy specification saved to the project.');
+ }).catch(err=>toast(err.message)).finally(()=>{el.disabled=false;});
+ break;
+}
+case 'export-strategy-spec':{
+ const run=p?.multiAssetRuns?.find(item=>item.id===i);
+ if(!run?.config?.spec)throw Error('Strategy specification unavailable.');
+ exportData('common-strategy-spec.json',run.config.spec);
+ break;
+}
 case 'export-multiasset':{
  const run=p?.multiAssetRuns?.find(item=>item.id===i);
  if(run)exportData('common-multiasset-backtest.json',run);
@@ -946,6 +994,7 @@ case 'multiasset-run':{
   size:Number(d.size)/100,commissionBps:Number(d.commission),slippageBps:Number(d.slippage),
   stopLoss:Number(d.stop)/100,takeProfit:Number(d.profit)/100,
   rule:d.rule,momentumPeriod:Number(d.momentumPeriod),momentumThreshold:Number(d.momentumThreshold)/100,
+  ...(d.rule==='custom'?{spec:await CommonStrategyBuilder.read(F.list(project),d)}:{}),
  };
  const progress=app.querySelector('#multiasset-progress'),cancel=app.querySelector('[data-multiasset-cancel]');
  if(progress)progress.textContent='Running historical simulation…';
@@ -980,6 +1029,10 @@ case 'memo':save({...s,proposals:[...s.proposals,M.proposal(d.title,d.thesis)]})
 case 'edit-memo':save({...s,proposals:s.proposals.map(p=>p.id===id?{...M.proposal(d.title,d.thesis),id}:p)});break;
 case 'settings':save(M.settings(s,d));break;
 }if(dialog.open)dialog.close();toast(account.opened(id)?'Updated. Save an account revision to keep these edits.':'Saved to this browser.');}catch(err){const progress=f.getAttribute('data-form').startsWith('validate:')?document.querySelector('#quant-progress'):null;if(progress)progress.textContent=err.message;toast(err.message);}finally{if(submit)submit.disabled=false;}});
+document.addEventListener('change',event=>{
+ const select=event.target.closest('form[data-form^=multiasset-run] select[name=rule]');
+ if(select)select.form.querySelector('#strategy-builder').hidden=select.value!=='custom';
+});
 document.addEventListener('change',e=>{
 const objective=e.target.closest('form[data-form="allocation-run"] select[name="objective"]');
 if(objective){

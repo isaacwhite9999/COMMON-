@@ -26,12 +26,12 @@
   function fillSources() {
     const query=get('source-search').value.trim().toLowerCase();
     const select=get('series'), selected=select.value;
-    const matches=catalog.filter(item=>[item.title,item.provider,item.id].join(' ').toLowerCase().includes(query));
+    const matches=catalog.filter(item=>[item.title,item.provider,item.id,CommonAlpha.rules[item.id]?.topic].join(' ').toLowerCase().includes(query));
     select.replaceChildren(...matches.map(item=>new Option(item.title,item.id)));
     if(matches.some(item=>item.id===selected))select.value=selected;
     const choice=catalog.find(item=>item.id===select.value);
     get('coverage').textContent=choice ?
-      [choice.provider,choice.frequency,choice.unit,choice.coverage,'Public API, subject to provider limits'].join(' · ') :
+      [choice.provider,choice.frequency,choice.unit,choice.coverage,'Public API, subject to provider limits',choice.limitations].filter(Boolean).join(' · ') :
       'No matching public sources.';
     get('generate').disabled=get('refresh').disabled=!choice||busy;
   }
@@ -58,7 +58,7 @@
       baseline?.score!=null?'Change within the configured screening threshold':'Robust score unavailable';
     get('observation').textContent=current.pairedScreen ?
       'Descriptive correlation '+current.pairedScreen.association.toPrecision(4)+' across '+current.pairedScreen.pairs+' matched months.' : signal+' · '+latest.date+' · '+latest.change.toPrecision(5)+
-      (rule.transform==='year-over-year'?'% year over year.':p.unit==='thousands of jobs'?' thousand jobs.':' percentage points.')+' Screening only.';
+      ' '+rule.changeUnit+'. Screening only.';
     get('mechanism').textContent=rule.mechanism;
     get('method').textContent=researchPlan();
     get('relationships').replaceChildren(...current.relationships.map(edge=>{

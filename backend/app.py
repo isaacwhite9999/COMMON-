@@ -6,12 +6,14 @@ import os
 import re
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from threading import Lock
+from time import monotonic
 from uuid import uuid4
 from typing import Annotated, Literal
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Path as ApiPath, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +26,7 @@ from sqlalchemy.orm import Session as DbSession, sessionmaker
 
 from .models import Base, User, Session, Community, Membership, Proposal, PollVote, Watch, AuditEvent, Invite, FundLabPlan
 from .seed import seed
-from .edgar import COMPANIES, company_snapshot
+from .edgar import COMPANIES, company_research, company_snapshot, search_companies
 from .database import build_engine
 from .operations import APIOperations
 
@@ -307,6 +309,72 @@ def research_company(symbol: str, auth: Auth):
     if symbol.upper() not in COMPANIES:
         raise HTTPException(404, "This research preview has not been configured for that company")
     return company_snapshot(symbol.upper())
+
+
+_research_clients: dict[str, tuple[float, int]] = {}
+_research_lock = Lock()
+
+
+def research_rate_limit(request: Request) -> None:
+    """Bound public issuer queries by the verified connection address."""
+    address = request.client.host if request.client else "unknown"
+    now = monotonic()
+    with _research_lock:
+        reset, count = _research_clients.get(address, (now + 60, 0))
+        if reset <= now:
+            reset, count = now + 60, 0
+        if len(_research_clients) >= 2048 and address not in _research_clients:
+            for key, (expires, _) in list(_research_clients.items()):
+                if expires <= now:
+                    del _research_clients[key]
+            if len(_research_clients) >= 2048:
+                raise HTTPException(429, "Public research is temporarily busy", headers={"Retry-After": "60"})
+        if count >= 90:
+            raise HTTPException(429, "Public research request limit reached", headers={"Retry-After": "60"})
+        _research_clients[address] = (reset, count + 1)
+
+
+ResearchCIK = Annotated[str, ApiPath(pattern=r"^[0-9]{1,10}$")]
+ResearchAsOf = Annotated[str | None, Query(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+
+
+def research_date(as_of: str | None) -> date | None:
+    if as_of is None:
+        return None
+    try:
+        selected = date.fromisoformat(as_of)
+    except ValueError as error:
+        raise HTTPException(422, "Use a valid research cutoff date") from error
+    if selected > datetime.now(timezone.utc).date():
+        raise HTTPException(422, "Use a research cutoff date on or before today UTC")
+    return selected
+
+
+@app.get("/api/v1/research/companies", dependencies=[Depends(research_rate_limit)])
+def search_public_companies(q: Annotated[str, Query(min_length=1, max_length=80)]):
+    if not q.strip():
+        raise HTTPException(422, "Enter a company name, ticker or CIK")
+    return search_companies(q)
+
+
+@app.get("/api/v1/research/companies/{cik}", dependencies=[Depends(research_rate_limit)])
+def public_company_research(cik: ResearchCIK, period: Literal["annual", "quarterly"] = "annual",
+                            as_of: ResearchAsOf = None):
+    if int(cik) == 0:
+        raise HTTPException(422, "Enter a nonzero CIK")
+    return company_research(cik, period, research_date(as_of))
+
+
+@app.get("/api/v1/research/companies/{cik}/ownership", dependencies=[Depends(research_rate_limit)])
+def public_company_ownership(cik: ResearchCIK, as_of: ResearchAsOf = None,
+                             limit: Annotated[int, Query(ge=1, le=8)] = 6):
+    from .ownership import ownership_snapshot
+
+    if int(cik) == 0:
+        raise HTTPException(422, "Enter a nonzero CIK")
+    day = research_date(as_of)
+    cutoff = datetime.combine(day + timedelta(days=1), time.min, timezone.utc) if day else None
+    return ownership_snapshot(cik, cutoff=cutoff, limit=limit)
 
 
 class PublicConfig(BaseModel):
@@ -630,6 +698,11 @@ def safety():
             "disabled": ["order entry", "account linking", "stock holdings verification", "pooled fund deposits", "custody", "proxy submission", "private offerings", "property acquisition"],
             "notice": "This prototype does not provide brokerage services, investment advice, funds custody, or shareholder proxy execution."}
 
+
+# An optional generated research-site bundle. Plain repository documents stay outside this mount.
+research_site = os.getenv("COMMON_RESEARCH_SITE_DIR")
+if research_site:
+    app.mount("/research", StaticFiles(directory=research_site, html=True), name="research-site")
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 

@@ -16,7 +16,7 @@
     const m=mean(a);
     return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1));
   }
-  function parseCsv(content) {
+  function parseCsv(content,{dailyOnly=false}={}) {
     if (typeof content !== 'string' || content.length > 16_000_000) throw Error('CSV must be a text file smaller than 16 MB.');
     let rows=[], row=[], cell='', quoted=false;
     const s=content.replace(/^\uFEFF/,'');
@@ -48,9 +48,10 @@
     const oIndex=headers.indexOf('open'),hIndex=headers.indexOf('high'),lIndex=headers.indexOf('low'),vIndex=headers.indexOf('volume');
     const data=[], seen=new Set();let wasSorted=true,last='';
     for(let j=0;j<rows.length;j++){
-      const r=rows[j], date=(r[dateIndex]||'').trim().slice(0,10), priceStr=(r[priceIndex]||'').trim();
+      const r=rows[j], rawDate=(r[dateIndex]||'').trim(), date=rawDate.slice(0,10), priceStr=(r[priceIndex]||'').trim();
       if(!/^\d{4}-\d\d-\d\d$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z'))||
         new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw Error('Invalid ISO date in row '+(j+2)+'. Use YYYY-MM-DD.');
+      if(dailyOnly&&rawDate!==date)throw Error('Custom strategies require date-only daily closes.');
       if(seen.has(date))throw Error('Duplicate trading date '+date+'. Remove duplicates rather than silently averaging.');
       if(last&&date<last)wasSorted=false;last=date;seen.add(date);
       if(!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(priceStr))throw Error('Invalid numeric Close in row '+(j+2)+'.');

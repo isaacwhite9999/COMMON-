@@ -25,9 +25,10 @@ try {
     return route.fulfill({json:{status:'REQUEST_SUCCEEDED',Results:{series:[{seriesID,data}]}},headers:cors});
   });
   await page.route(url=>url.hostname==='api.worldbank.org',route=>route.fulfill({status:429,body:'rate limited',headers:cors}));
+  await page.route(url=>url.hostname==='www.ncei.noaa.gov',route=>route.fulfill({status:503,body:'unavailable',headers:cors}));
   await page.goto(new URL('workspace/alpha/',base).href);
   await page.getByRole('button',{name:'Scan available data'}).click();
-  await page.locator('#scan-status').filter({hasText:'3 of 4 sources screened'}).waitFor();
+  await page.locator('#scan-status').filter({hasText:'4 of 6 sources screened'}).waitFor();
   await page.getByRole('button',{name:'Review cross-source hypothesis'}).click();
   await page.locator('#observation').filter({hasText:'across 31 matched months'}).waitFor();
   await page.getByRole('button',{name:'Start Research'}).click();

@@ -22,7 +22,7 @@
     const entries = [];
     for (const project of Array.isArray(workspace?.projects) ? workspace.projects : []) {
       for (const run of Array.isArray(project?.multiAssetRuns) ? project.multiAssetRuns : []) {
-        if (['common-multiasset-sma-v1','common-multiasset-rules-v2'].includes(run?.version) && /^[a-f0-9-]{36}$/.test(run.id)) {
+        if (['common-multiasset-sma-v1','common-multiasset-rules-v2','common-multiasset-declarative-v3'].includes(run?.version) && /^[a-f0-9-]{36}$/.test(run.id)) {
           entries.push({ run, project: typeof project.name==='string' ? project.name.slice(0,120) : 'Research project' });
         }
       }

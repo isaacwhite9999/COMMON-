@@ -136,7 +136,7 @@
       get('source').textContent = name + ' · ' + metadata.count + ' rows · SHA-256 ' + metadata.digest;
       if (provenance) {
         const target = get('provenance');
-        target.textContent = 'Record dates ' + provenance.first + ' to ' + provenance.last;
+        target.textContent = (provenance.kind==='corporate-valuation'?'Modeled periods ':'Record dates ') + provenance.first + ' to ' + provenance.last;
         if (provenance.url) {
           const link = document.createElement('a');
           link.href = provenance.url;
@@ -205,13 +205,19 @@
       await load(await file.text(), file.name);
     });
   });
-  get('library-form').addEventListener('submit', event => {
+  get('library-form').addEventListener('submit', async event => {
     event.preventDefault();
-    void run(async () => {
+    let stored;
+    await run(async () => {
       const dataset = await CommonData.get(get('library').value);
       if (!dataset) throw Error('The selected dataset is unavailable.');
       await load(dataset.source, dataset.name, dataset.provenance);
+      if (new URLSearchParams(location.search).get('application') !== 'corporate' ||
+          !['corporate-statements','corporate-valuation'].includes(dataset.provenance?.kind)) return;
+      const candidate=JSON.parse(sessionStorage.getItem('common-corporate-canvas-v1')||'null');
+      if(candidate?.digest===dataset.sha256 && candidate.expires>=Date.now())stored=candidate;
     });
+    if(stored&&metadata?.digest===stored.digest)await application.open(stored.spec);
   });
   function savedStrategies() {
     return CommonCanvasSources.strategyReports(JSON.parse(localStorage.getItem('common-workspace-v1') || '{}'));

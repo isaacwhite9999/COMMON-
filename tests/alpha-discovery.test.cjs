@@ -4,6 +4,8 @@ const test=require('node:test');
 const data=require('../docs/shared/financial-data.js');
 const alpha=require('../docs/workspace/alpha/engine.js');
 const bill='treasury:bills';
+const weather='noaa:cag:110:tavg';
+const construction='bls:CES2000000001';
 const payload=(n=16,missing=-1)=>({data:Array.from({length:n},(_,index)=>({
   record_date:new Date(Date.UTC(2024,index,1)).toISOString().slice(0,10),security_desc:'Treasury Bills',
   avg_interest_rate_amt:String(index===n-1?20:index%3)
@@ -79,8 +81,8 @@ test('catalog scan independently screens reviewed series, groups candidates, and
     if(id===b)return cpi;
     throw Error('Provider limit reached.');
   });
-  assert.deepEqual(calls,[bill,b,w,'bls:CES0000000001']);
-  assert.deepEqual(result.map(r=>r.category),['unusual','unscored','unavailable','unavailable']);
+  assert.deepEqual(calls,[bill,b,w,'bls:CES0000000001',construction,weather]);
+  assert.deepEqual(result.map(r=>r.category),['unusual','unscored','unavailable','unavailable','unavailable','unavailable']);
   assert.equal(result[0].snapshot,treasury);
   assert.equal(result[1].hypothesis.provenance.id,b);
   assert.equal(result[2].message,'Provider limit reached.');
@@ -93,7 +95,7 @@ test('catalog scan independently screens reviewed series, groups candidates, and
 
 test('screening tolerates a complete source outage without inventing a hypothesis',async()=>{
   const result=await alpha.scan(data.catalog,async()=>{throw Error('Offline');});
-  assert.equal(result.length,4);
+  assert.equal(result.length,6);
   assert.ok(result.every(item=>item.category==='unavailable'&&!item.hypothesis));
 });
 
@@ -108,4 +110,39 @@ test('payroll adapter preserves source identity, unit, missing data and timing l
   assert.ok(snapshot.observations.every(item=>item.availableAt===null));
   assert.equal(alpha.discover(snapshot).latest.change,100);
   assert.throws(()=>data.normalize('bls:CUUR0000SA0',response),/Unexpected BLS series/);
+});
+
+test('construction employment has a distinct series identity and jobs-based change',()=>{
+  const response={status:'REQUEST_SUCCEEDED',Results:{series:[{seriesID:'CES2000000001',data:[
+    {year:'2025',period:'M01',value:'8300'},{year:'2025',period:'M02',value:'8308'}
+  ]}]}};
+  const snapshot=data.normalize(construction,response);
+  const result=alpha.discover(snapshot);
+  assert.deepEqual(result.latest,{date:'2025-02-01',change:8});
+  assert.equal(result.rule.changeUnit,'thousand jobs');
+  assert.match(result.provenance.limitations,/may be preliminary or revised/);
+  assert.throws(()=>data.normalize('bls:CES0000000001',response),/Unexpected BLS series/);
+});
+
+test('NOAA temperature uses matched summer months and absolute Fahrenheit differences',()=>{
+  const year=new Date().getUTCFullYear()-1;
+  const archive={description:{title:'Contiguous U.S. Average Temperature',units:'Degrees Fahrenheit'},data:{
+    [year+'09']:{value:100},[year+'08']:{value:70},[year+'07']:{value:78},
+    [year+'06']:{value:80},
+    [(year-1)+'09']:{value:60},[(year-1)+'08']:{value:null},[(year-1)+'07']:{value:75},
+    [(year-1)+'06']:{value:78}
+  }};
+  const snapshot=data.normalize(weather,archive);
+  const result=alpha.discover(snapshot);
+  assert.deepEqual(result.latest,{date:year+'-07-01',change:3});
+  assert.equal(snapshot.provenance.missing,1);
+  assert.ok(snapshot.observations.every(record=>record.availableAt===null));
+  assert.doesNotMatch(snapshot.source,new RegExp((year-1)+'-08-01'));
+  assert.match(alpha.plan(result,'digest'),/3 °F from the same month a year earlier/);
+  assert.match(alpha.plan(result,'digest'),/National monthly averages obscure regional extremes/);
+  assert.throws(()=>data.normalize(weather,{...archive,description:{...archive.description,units:'Celsius'}}),/Unexpected NOAA temperature series/);
+  assert.throws(()=>data.normalize(weather,{...archive,data:{[year+'13']:{value:70}}}),/Unexpected NOAA observation month/);
+  assert.throws(()=>data.normalize(weather,{...archive,data:{[year+'08']:{value:-999}}}),/Unexpected NOAA temperature value/);
+  assert.throws(()=>data.normalize(weather,{...archive,data:{[year+'08']:{value:'75'}}}),/Unexpected NOAA temperature value/);
+  assert.throws(()=>data.normalize(weather,archive,{from:year+'-10-01'}),/No observations/);
 });

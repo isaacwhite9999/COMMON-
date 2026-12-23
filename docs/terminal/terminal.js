@@ -9,6 +9,7 @@ const cmd=document.getElementById('command-dialog');
 const sections=[
  ['overview','Overview','Cross-asset research'],
  ['macro','Macro & Rates','Fiscal data and fixed income'],
+ ['companies','Company Research','SEC company, ticker and CIK search'],
  ['equities','Equity Research','Fundamentals and governance'],
  ['options','Derivatives','Option valuation and Greeks'],
  ['strategies','Quant Strategies','Backtesting and validation'],
@@ -400,13 +401,21 @@ function venture(){
  '<a class="btn" href="../live/" target="_blank" rel="noopener noreferrer">COMMON founder network ↗</a></div></div>')+'</div>';
 }
 function updateCoach(){
- const g=guide[state.route];if(!g)return;
+ const g=guide[state.route]||guide.equities;
  coach.innerHTML='<div class="coach-icon">↗</div><h4>'+e(g.title)+'</h4>'+
  '<p>'+e(state.expert?g.technical:g.simple)+'</p><div class="divider"></div>'+
  '<div class="eyebrow" style="margin-bottom:9px">KEY RELATIONSHIP</div><div class="formula">'+e(g.formula)+'</div>'+
  '<div class="divider"></div><a href="#" data-act="toggle-expert">'+(state.expert?'Explain simply':'Show technical context')+' ↗</a>';
 }
-function show(route,focus=true){
+function readLocation(){
+ const [route,id]=location.hash.slice(1).split('/');
+ show(route,false,id);
+}
+function navigate(route){
+ if(location.hash==='#'+route)readLocation();
+ else location.hash=route;
+}
+function show(route,focus=true,companyId=null){
  state.route=sections.some(x=>x[0]===route)?route:'overview';
  document.querySelectorAll('[data-go]').forEach(b=>{b.classList.toggle('active',b.dataset.go===state.route&&b.classList.contains('navlink'))});
  document.querySelectorAll('.mobile-nav button').forEach(b=>b.classList.toggle('active',b.dataset.go===state.route));
@@ -414,7 +423,8 @@ function show(route,focus=true){
  document.getElementById('current-path').textContent=section[0].toUpperCase().replaceAll('_',' ');
  updateCoach();
  const screens={overview:dashboard,macro,equities,options,strategies,communities,venture};
- root.innerHTML=screens[state.route]();
+ if(state.route==='companies'){CommonCorporateTerminal.mount(root,companyId||location.hash.split('/')[1]);}
+ else root.innerHTML=screens[state.route]();
  if(focus)root.focus({preventScroll:true});
  window.scrollTo({top:0,behavior:'instant'});
 }
@@ -553,7 +563,7 @@ function openCommand(){
 function closeCommand(){cmd.classList.add('hidden');cmd.setAttribute('aria-hidden','true');document.getElementById('command-open').focus();}
 document.addEventListener('click',event=>{
  const go=event.target.closest('[data-go]');
- if(go){const next=go.dataset.go;event.preventDefault();if(!cmd.classList.contains('hidden'))closeCommand();show(next);return;}
+ if(go){const next=go.dataset.go;event.preventDefault();if(!cmd.classList.contains('hidden'))closeCommand();navigate(next);return;}
  const a=event.target.closest('[data-act]');
  if(a){
   event.preventDefault();
@@ -590,7 +600,7 @@ document.getElementById('command-input').addEventListener('input',event=>command
 document.getElementById('command-input').addEventListener('keydown',event=>{
  if(event.key==='Enter'){
   const next=document.querySelector('#command-results [data-go]');
-  if(next){event.preventDefault();show(next.dataset.go);closeCommand();}
+  if(next){event.preventDefault();navigate(next.dataset.go);closeCommand();}
  }
 });
 document.addEventListener('keydown',event=>{
@@ -606,7 +616,8 @@ try{
  state.dcfResult=finance.dcf(state.dcf);
  state.bondResult=finance.bondRisk(state.bond);
  state.ventureResult=finance.capTable(state.venture);
- show('overview',false);
+ window.addEventListener('hashchange',readLocation);
+ readLocation();
  restoreFiscalHistory().then(loadFiscal).catch(err=>{state.macro.error=String(err);show(state.route,false);});
 }catch(err){
  root.innerHTML='<section class="surface surface-inner"><h2>Research tools unavailable</h2><p class="data-note">'+e(err.message)+'</p></section>';
